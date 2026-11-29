@@ -17,6 +17,7 @@ const jwt = require('jsonwebtoken');
 const Database = require('better-sqlite3');
 const { Server: SocketIOServer } = require('socket.io');
 const { createFirewall } = require('./firewall.js');
+const { attachNeonMirror, restoreBeforeBoot } = require('./db-neon.js');
 const { realIp, realIpOf, validateChatInput, createChatRateLimiter, escapeHtml, CHAT_MAX_IMAGE } = require('./security-core.js');
 const crypto = require('crypto');
 const authCrypto = require('./auth-crypto.js');
@@ -188,6 +189,13 @@ db.exec(`
     created_at INTEGER NOT NULL,
     PRIMARY KEY (message_id, user_id, emoji)
   );
+  -- 服务端密钥(密码 pepper 的盐、会话世代)。整库被拖走也算不出 pepper。
+  -- 这张表必须早点建 —— Neon 副本要照着它建表,恢复时才能把 pepper 搬回来,
+  -- 不然重启后密码校验会跟老账号对不上。
+  CREATE TABLE IF NOT EXISTS app_secrets (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
 `);
 
 // Add recommended + announcement + pinned columns to groups if missing
@@ -247,6 +255,27 @@ ensureColumn('messages', 'meta', 'TEXT');
 ensureColumn('messages', 'reply_to', 'INTEGER');
 ensureColumn('messages', 'is_deleted', "INTEGER NOT NULL DEFAULT 0");
 
+// ---------- Neon(Postgres) 持久副本 ----------
+// Render 免费版没有持久磁盘,容器一换 SQLite 就被清空 —— 聊天、朋友圈、账号全没了。
+// 这里把写操作同步一份到 Neon;启动时如果本地库是空的,先把 Neon 上的数据搬回来。
+// 没配 NEON_DATABASE_URL 就整段空转,行为跟以前一模一样。
+//
+// 顺序很重要:恢复必须排在所有本地写入(官方群、种子账号)之前 ——
+// 先写就等于「本地有数据」,恢复会被跳过,用户的老聊天/朋友圈再也回不来。
+// 建表/迁移要在恢复之前(副本的表结构照着本地库生成)。
+let neonMirror = null;
+if (process.env.NEON_DATABASE_URL) {
+  const r = restoreBeforeBoot({ dbFile: DB_FILE, url: process.env.NEON_DATABASE_URL });
+  if (r.ok) {
+    if (r.restored) console.log(`[neon] 已从 Neon 恢复 ${r.rows} 行 / ${r.tables} 张表`);
+    else console.log(`[neon] ${r.reason || '无需恢复'}`);
+    neonMirror = attachNeonMirror(db);
+  } else {
+    // 恢复失败就干脆别开副本 —— 用空库往 Neon 写,会把老数据覆盖掉。
+    console.error('[neon] 恢复失败,本次不启用副本(避免覆盖 Neon 上的老数据):', r.error);
+  }
+}
+
 // ---------- 密码 pepper ----------
 // pepper = 服务端密钥(JWT_SECRET)⊕数据库里的随机盐。
 // 盐在库里、密钥不在 —— 整库被拖走也算不出 pepper,密码只剩不可逆的哈希。
@@ -261,6 +290,8 @@ function dbSecret(name, bytes = 32) {
   }
   return row.value;
 }
+// pepper 在模块加载时就算 —— 那时 Neon 的老数据已经恢复回来了(恢复在子进程里做),
+// 所以拿到的盐是老用户那一份,老账号的密码照样能验过。
 const PEPPER_SALT = dbSecret('pepper_salt');
 // 会话世代：数据库一旦重建（Render 还没挂持久盘），用户 id 会从头分配，
 // 旧 JWT 里的 uid 就会指向「现在」的另一个账号 —— 表现就是串号，
@@ -4539,7 +4570,20 @@ if (process.env.KEEPALIVE !== '0') {
   }
 }
 
-server.listen(PORT, () => {
-  console.log(`[VVeChat] listening on http://0.0.0.0:${PORT}  (db: ${DB_FILE})`);
-});
+// Neon 副本要先就绪再开门(最多等 20 秒;连不上就照常开,本地 SQLite 还能用)
+const neonReady = neonMirror ? neonMirror.ready : Promise.resolve();
+Promise.race([neonReady, new Promise((r) => setTimeout(r, 20000))])
+  .catch((e) => console.error('[neon] 启动同步失败（不影响本地运行）:', e.message))
+  .finally(() => {
+    server.listen(PORT, () => {
+      console.log(`[VVeChat] listening on http://0.0.0.0:${PORT}  (db: ${DB_FILE})`);
+    });
+  });
+// 容器被关掉前,把还没同步完的写刷到 Neon —— 不然最后这几笔会丢
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, async () => {
+    try { if (neonMirror) { await neonMirror.flush(); neonMirror.stop(); } } catch (_) {}
+    process.exit(0);
+  });
+}
 // re-deploy trigger 2026-08-26T23:33:46Z
