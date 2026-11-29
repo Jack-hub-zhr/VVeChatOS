@@ -1658,7 +1658,9 @@ body.dark .mention-hint-bar { background: rgba(255, 255, 255, 0.05); }
 .moment-cover {
   position: relative; height: 240px; flex: 0 0 auto;
   background: linear-gradient(135deg, #4a5f7d 0%, #2b3648 55%, #1d2532 100%);
-  overflow: hidden;
+  /* 不要 overflow:hidden —— 头像要骑在封面下边缘上（bottom:-30px）,
+     裁掉就只剩半个圆。用户上传的封面图本来就是 inset:0 铺满,
+     不裁也不会溢出。 */
 }
 /* 用户自己上传的封面照片 —— 铺满,盖住默认渐变 */
 .moment-cover-img {

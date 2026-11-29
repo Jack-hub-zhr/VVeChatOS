@@ -3857,6 +3857,16 @@
   ];
   const COVER = { cover_id: '', photo: '', picked: '' };
 
+  // 用户没选过封面 ⇒ 从官方图里替他挑一张当默认,别留一块灰渐变。
+  // 用 user id 当种子:同一个人每次进来都是同一张(不会一刷新就换),
+  // 不同的人又各不相同。
+  function defaultCoverId() {
+    const uid = String((state.user && state.user.id) || '');
+    let h = 0;
+    for (let i = 0; i < uid.length; i++) h = (h * 31 + uid.charCodeAt(i)) >>> 0;
+    return COVER_PRESETS[h % COVER_PRESETS.length].id;
+  }
+
   function applyCover() {
     const img = $('#moment-cover-img');
     if (!img) return;
@@ -3879,6 +3889,9 @@
       COVER.cover_id = r.cover_id || '';
       COVER.photo = r.photo || '';
     } catch (_) { /* 没封面就用默认渐变 */ }
+    // 没选过 ⇒ 随机(按 user id 定种子)给一张官方封面。只是显示,没落库,
+    // 用户一旦自己挑了,存的就是他挑的那张。
+    if (!COVER.cover_id && !COVER.photo) COVER.cover_id = defaultCoverId();
     applyCover();
   }
 
