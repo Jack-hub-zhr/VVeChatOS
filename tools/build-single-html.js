@@ -14,6 +14,13 @@ const dataUri = (p, mime) =>
   'data:' + mime + ';base64,' + fs.readFileSync(path.join(FRONT, p)).toString('base64');
 
 function getSocketIo(cb) {
+  // 本地 node_modules 里的客户端优先 —— 版本跟后端 socket.io 一致,
+  // 也不会因为线上服务正好在部署(503)就构建出缺 socket.io 的废文件。
+  const local = path.join(__dirname, '..', 'node_modules', 'socket.io', 'client-dist', 'socket.io.js');
+  if (fs.existsSync(local)) {
+    console.log('socket.io 用本地副本:', local);
+    return cb(fs.readFileSync(local, 'utf8'));
+  }
   const req = https.get('https://vvechat.onrender.com/socket.io/socket.io.js', (res) => {
     let d = '';
     res.on('data', (c) => (d += c));
@@ -26,6 +33,11 @@ function getSocketIo(cb) {
 }
 
 getSocketIo((socketIo) => {
+  // socket.io 客户端必须有内容 —— 空文件会构建出「看起来正常、实际连不上」的废版本
+  if (!socketIo || socketIo.length < 50000) {
+    console.error('socket.io 内容不对（' + (socketIo ? socketIo.length : 0) + ' 字节），已中止构建');
+    process.exit(1);
+  }
   let html = read('index.html');
 
   // CSS：两张壁纸转成 data URI，其余原样内联
