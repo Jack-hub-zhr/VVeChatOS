@@ -334,6 +334,28 @@ a { color: var(--green); }
 .convo-head { font-weight: 650; font-size: 12.5px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .convo-head .arrow { color: var(--ink-3); font-weight: 400; }
 .convo-count { font-family: var(--mono); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+
+/* Jacky Bot 的 1 对 1 对话：点开看正文，再点收起 */
+.convo-fold { display: block; padding: 0; }
+.convo-fold > summary {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  padding: 9px 11px; cursor: pointer; list-style: none;
+  font-weight: 650; font-size: 12.5px;
+}
+.convo-fold > summary::-webkit-details-marker { display: none; }
+.convo-fold > summary:hover { background: rgba(255, 255, 255, 0.04); }
+.convo-fold > summary .convo-count { margin-left: auto; }
+.jacky-msgs { padding: 0 11px 10px; display: flex; flex-direction: column; gap: 6px; }
+.jacky-msg {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 6px 9px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03); font-size: 12px;
+}
+.jacky-msg.bot { background: rgba(167, 139, 250, 0.10); }
+.jacky-msg .who { font-size: 10.5px; font-weight: 700; color: var(--ink-3); }
+.jacky-msg.bot .who { color: #a78bfa; }
+.jacky-msg .txt { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.jacky-msg .tm { font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
 .privacy-note {
   margin-top: 10px; font-size: 11.5px; color: var(--ink-3);
   border: 1px dashed var(--line-2); border-radius: var(--r-sm); padding: 9px 11px;

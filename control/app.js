@@ -527,13 +527,45 @@
         jc.appendChild(el('div', { class: 'empty-note' }, '暂无 Jacky Bot 的对话'));
       }
       for (const c of jlist) {
-        const box = el('div', { class: 'convo' });
-        const head = el('div', { class: 'convo-head' });
+        // 每段 1 对 1 聊天都能展开看正文、再点收起。
+        const box = el('details', { class: 'convo convo-fold' });
+        const head = el('summary', { class: 'convo-head' });
         head.innerHTML = `<span style="color:#a78bfa">Jacky Bot</span><span class="arrow">↔</span><span style="color:#60a5fa">${esc(c.peer.username)}</span>`;
+        head.appendChild(el('span', { class: 'convo-count' }, (c.message_count || 0) + ' 条'));
         box.appendChild(head);
-        box.appendChild(el('span', { class: 'convo-count' }, (c.message_count || 0) + ' 条'));
+        const msgs = el('div', { class: 'jacky-msgs' });
+        box.appendChild(msgs);
+        // 展开时才去拉正文,拉过一次就记住 —— 再展开不用重新请求。
+        let loaded = false;
+        box.addEventListener('toggle', async () => {
+          if (!box.open || loaded) return;
+          loaded = true;
+          msgs.appendChild(el('div', { class: 'empty-note' }, '加载中…'));
+          try {
+            const r = await api('/api/control/jacky-messages?peer=' + c.peer.id);
+            msgs.innerHTML = '';
+            const list = r.messages || [];
+            if (!list.length) {
+              msgs.appendChild(el('div', { class: 'empty-note' }, '没有消息'));
+            } else {
+              if (r.truncated) msgs.appendChild(el('div', { class: 'privacy-note' }, '只显示最近 300 条'));
+              for (const m of list) {
+                msgs.appendChild(el('div', { class: 'jacky-msg' + (m.from_bot ? ' bot' : '') },
+                  el('span', { class: 'who' }, m.from_bot ? 'Jacky Bot' : c.peer.username),
+                  el('span', { class: 'txt' }, m.content),
+                  el('span', { class: 'tm' }, fmtTime(m.created_at))));
+              }
+            }
+          } catch (e) {
+            loaded = false;
+            msgs.innerHTML = '';
+            msgs.appendChild(el('div', { class: 'empty-note' }, '加载失败：' + e.message));
+          }
+        });
         jc.appendChild(box);
       }
+      jc.appendChild(el('div', { class: 'privacy-note' },
+        '这里能看到每个人跟 Jacky Bot 的私聊正文;好友之间的私聊和群聊正文仍然只给条数。'));
       // 展开/收起时换提示文字
       const hint = jf.querySelector('.fold-hint');
       const syncHint = () => { if (hint) hint.textContent = jf.open ? '收起' : '展开'; };

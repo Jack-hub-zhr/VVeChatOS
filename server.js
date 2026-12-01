@@ -1260,6 +1260,37 @@ app.get('/api/control/conversation/:id', authRequired, requireAdmin, (req, res) 
   res.status(410).json({ error: '消息正文不再提供（隐私保护）', code: 'CONTENT_WITHDRAWN' });
 });
 
+// Jacky Bot 跟某个人的 1 对 1 对话正文 —— 控制台里点开就能看「谁说了什么、它怎么回的」。
+// 只有这一类会话放开正文：好友私聊和群聊仍然只给条数。
+// 图片/文件的正文是 base64,不下发,只留个占位。
+app.get('/api/control/jacky-messages', authRequired, requireAdmin, (req, res) => {
+  const peerId = Number(req.query.peer);
+  const assistant = db.prepare('SELECT id, username FROM users WHERE username = ?').get(ASSISTANT_NAME);
+  if (!assistant) return res.json({ ok: true, messages: [] });
+  const peer = db.prepare('SELECT id, username FROM users WHERE id = ?').get(peerId);
+  if (!peer) return res.status(404).json({ error: '用户不存在' });
+  const convId = userConvId(assistant.id, peer.id);
+  // 多取一条用来判断「有没有更早的没显示」。
+  const rows = db.prepare(
+    "SELECT id, sender_id, content, type, created_at FROM messages " +
+    "WHERE conv_type='user' AND conv_id=? AND is_deleted=0 ORDER BY id DESC LIMIT 301"
+  ).all(convId);
+  const truncated = rows.length > 300;
+  if (truncated) rows.length = 300;
+  rows.reverse();
+  const label = { image: '[图片]', file: '[文件]' };
+  res.json({
+    ok: true, conv_id: convId, truncated,
+    messages: rows.map(r => ({
+      id: r.id,
+      from_bot: r.sender_id === assistant.id,
+      type: r.type,
+      content: label[r.type] || r.content,
+      created_at: r.created_at,
+    })),
+  });
+});
+
 // Delete one account and every trace of it (messages, friendships, requests).
 app.post('/api/control/purge-user/:id', rateLimit('write'), authRequired, requireAdmin, requireStepUp, (req, res) => {
   const uid = Number(req.params.id);
