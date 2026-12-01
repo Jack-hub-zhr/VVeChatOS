@@ -8,11 +8,6 @@ on:
 
 jobs:
   ping:
-    # 总闸:仓库 Settings → Secrets and variables → Actions → Variables 里建
-    # KEEPALIVE_ENABLED,填 false 就整体停用保活。
-    # 这里写成「不等于 false」而不是「等于 true」—— 变量不存在时照常跑,
-    # 不会出现「以为开着其实没关」。账本见 docs/render-quota-ledger.md。
-    if: vars.KEEPALIVE_ENABLED != 'false'
     runs-on: ubuntu-latest
     steps:
       - name: wake and verify

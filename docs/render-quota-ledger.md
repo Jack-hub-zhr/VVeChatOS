@@ -31,9 +31,14 @@
 | `.github/workflows/vvechat-window-keepalive.yml` | **在跑** | 每 10 分钟 ping 一次，只在北京时间 18:00–22:50（UTC 10–14） |
 | `server.js` 内置保活 | **默认关闭** | 要开得显式设 `KEEPALIVE=1`，否则不武装（日志会打「未开启」） |
 
-总闸：仓库 Settings → Secrets and variables → Actions → Variables 里建一个
-`KEEPALIVE_ENABLED`，填 `false` 就整体停用窗口化保活（不建 = 照常跑）。
-> Agent 侧的 classic PAT 没有仓库 Variables 权限，建不了这个变量，需要本人操作一次。
+总闸（一键停用保活，二选一）：
+- Agent 侧：`PUT /repos/Jack-hub-zhr/VVeChatOS/actions/workflows/vvechat-window-keepalive.yml/disable`
+  （已实测：禁用后状态变 `disabled_manually`，再 enable 变回 `active`）
+- 用户侧：仓库 Actions 页面 → 该 workflow → Disable workflow
+
+> 补充：仓库 Variables（`KEEPALIVE_ENABLED`）这条路子走不通 —— classic PAT 没有
+> Variables 权限，Agent 建不了；而 workflow 文件本身也改不了（PAT 没有 `workflow`
+> scope，GitHub 直接拒推）。所以总闸用「禁用 workflow」实现，效果等价且更直接。
 
 ## 三、保活是怎么处理的
 
