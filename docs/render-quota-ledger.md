@@ -20,9 +20,20 @@
 
 | 服务 | 类型 | 是否常驻 | 预计月耗 | 保活方式 | 备注 |
 |---|---|---|---|---|---|
-| vvechat | Web Service | **否**（按需唤醒） | ≤ 72 小时 | 无（默认关闭） | 唯一服务，也是唯一可能常驻的服务 |
+| vvechat | Web Service | 每日 18:00–23:00 窗口内常驻 | ≈ 152 小时 | GitHub Actions 窗口化 workflow（每 10 分钟一次） | 唯一服务，也是唯一可能常驻的服务 |
 
 **常驻预算 = 1 个服务。** workspace 内不允许出现第二个 24/7 常驻的免费 Web Service。
+
+保活一共有两处，都归到上面这一行：
+
+| 载体 | 状态 | 说明 |
+|---|---|---|
+| `.github/workflows/vvechat-window-keepalive.yml` | **在跑** | 每 10 分钟 ping 一次，只在北京时间 18:00–22:50（UTC 10–14） |
+| `server.js` 内置保活 | **默认关闭** | 要开得显式设 `KEEPALIVE=1`，否则不武装（日志会打「未开启」） |
+
+总闸：仓库 Settings → Secrets and variables → Actions → Variables 里建一个
+`KEEPALIVE_ENABLED`，填 `false` 就整体停用窗口化保活（不建 = 照常跑）。
+> Agent 侧的 classic PAT 没有仓库 Variables 权限，建不了这个变量，需要本人操作一次。
 
 ## 三、保活是怎么处理的
 
@@ -48,7 +59,7 @@
 | 日期 | Free instance hours | 服务状态 | 结论 |
 |---|---|---|---|
 | 2026-11-29 | 未读（用户未提供） | 503 `x-render-routing: suspend` | 推断为额度耗尽：保活每 5 分钟 ping，24/7 常驻 |
-| 2026-12-01 | 未读（用户未提供） | 恢复 200（额度重置后自动恢复） | 保活已改为默认关闭，复发风险解除 |
+| 2026-12-01 17:56 | 未读（用户未提供） | 恢复 200 | 用户补了窗口化 workflow（18:00–23:00），服务端保活改为默认关闭 |
 
 巡检要点：
 1. Billing 里 `Free instance hours` 超过 **60%** 就该削减保活（没有预警机制）。
