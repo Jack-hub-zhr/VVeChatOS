@@ -37,7 +37,6 @@ control/             管理控制台（/control）
 | `KEEPALIVE_INTERVAL_MS` | `300000` | 保活间隔（默认 5 分钟） |
 | `KEEPALIVE` | `0` | 设为 0 可关闭保活 |
 | `ALLOW_ORIGIN` | *(留空)* | 仅开发时放开跨域 |
-| `NEON_DATABASE_URL` | `postgresql://...` | **可选**：Neon(Postgres) 连接串。设了就把所有数据同步一份到 Neon，换容器也不丢 |
 
 ### Qwen 中转（免费源）
 
@@ -115,29 +114,6 @@ Render → Service → **Disk** → Create Disk
 - Size: `1 GB`
 
 不挂磁盘 = 免费实例每次重启都丢数据。
-
-### Neon 持久副本（不想挂盘时的替代方案）
-
-挂盘要花钱，Neon 免费版不要钱，思路是：**SQLite 照常跑，所有写操作同步一份到
-Neon；启动时本地库是空的，就从 Neon 把老数据搬回来。**
-
-怎么用：
-1. neon.tech 注册 → 建一个 Postgres（免费版够用）→ 复制连接串
-   （用 pooled 的那个：`postgresql://user:pass@ep-xxx.region.neon.tech/neondb?sslmode=require`）
-2. Render → Service → Environment → 加 `NEON_DATABASE_URL` = 那串连接串
-3. 重新部署。启动日志里会出现 `[neon] 已从 Neon 恢复 N 行 / M 张表`
-
-行为说明：
-- 后端一行 SQL 都不用改，`db.prepare` 被包了一层，写操作自动排队重放到 Postgres。
-- 两边的自增 id 保证一致（SQLite 的 rowid 显式写进 Postgres），恢复才对得上。
-- 恢复失败时**不会**开副本 —— 宁可这次没历史，也不拿空库把 Neon 上的老数据盖掉。
-- 只同步数据库。聊天里上传的图片/文件还在 `UPLOAD_DIR`，换容器照样丢（得挂盘或放对象存储）。
-
-自检：
-```bash
-node tools/test-neon-mirror.js   # 方言翻译、写同步、id 一致、回滚、恢复
-node tools/test-neon-e2e.js      # 起一个假的 Postgres，跑完整流程（需 devDependencies）
-```
 
 ## 控制台
 
