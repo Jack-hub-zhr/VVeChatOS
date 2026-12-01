@@ -34,8 +34,9 @@ control/             管理控制台（/control）
 > 如果那里写的还是 `/opt/render/project/src/...`，就说明盘还没挂上。
 | `DB_FILE` | `/var/data/vvechat.db` | **挂持久磁盘后填**，否则每次部署数据清空（容器目录会被重建）|
 | `UPLOAD_DIR` | `/var/data/uploads` | 聊天里传的文件放在哪。跟 DB_FILE 一样，**不指到盘上就会随部署丢失** |
-| `KEEPALIVE_INTERVAL_MS` | `300000` | 保活间隔（默认 5 分钟） |
-| `KEEPALIVE` | `0` | 设为 0 可关闭保活 |
+| `KEEPALIVE_INTERVAL_MS` | `600000` | 保活间隔，代码里下限 10 分钟（5 分钟只是多烧请求，不省额度） |
+| `KEEPALIVE` | *(留空)* | 保活总闸：**默认关闭**，设 `1` 才开（免费层每月只有 750 小时，见 [额度账本](docs/render-quota-ledger.md)） |
+| `KEEPALIVE_WINDOW` | *(留空)* | 保活时段，如 `9-23`（北京时间）；跨零点写 `22-6` |
 | `ALLOW_ORIGIN` | *(留空)* | 仅开发时放开跨域 |
 
 ### Qwen 中转（免费源）
@@ -150,7 +151,7 @@ Build Command 留空，Publish Directory 填 `.`，域名设为 `vvechat-control
 - 撤回/转发/引用/复制 消息操作栏
 - 群内一键清空（Jack）
 - 删除好友（连带清除双方私聊记录）
-- 保活：每 5 分钟 ping 公网地址，避免免费实例休眠
+- 保活：默认**关闭**（免费层额度有限），要开设 `KEEPALIVE=1`，还能用 `KEEPALIVE_WINDOW=9-23` 限时段
 - 防火墙：CSP 安全头 + 跨域收紧 + 按 IP 限流（仅统计失败登录）
 - **朋友圈（日常）**：封面 + 动态流，可发文字/图片、点赞、评论
 - **头像**：注册时或设置里自选（40 个表情 **或** 上传照片），全站头像统一

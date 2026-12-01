@@ -18,6 +18,7 @@ const Database = require('better-sqlite3');
 const { Server: SocketIOServer } = require('socket.io');
 const { createFirewall } = require('./firewall.js');
 const { realIp, realIpOf, validateChatInput, createChatRateLimiter, escapeHtml, CHAT_MAX_IMAGE } = require('./security-core.js');
+const { inKeepaliveWindow } = require('./keepalive-window.js');
 const crypto = require('crypto');
 const authCrypto = require('./auth-crypto.js');
 
@@ -4487,20 +4488,38 @@ process.on('unhandledRejection', (e) => console.error('[VVeChat] unhandledReject
 // ============================================================
 // Keep-alive: Render's free tier spins the container down after ~15 min
 // of inbound silence, which kills Socket.io and forces a 30-50s cold
-// start on the next visitor. We ping our own /api/health on a timer so
-// the instance never crosses the idle threshold.
+// start on the next visitor.
 //
-// Set KEEPALIVE=0 to disable (e.g. once you move to a paid plan).
+// BUT the free tier only gives each workspace 750 instance hours per month,
+// and one always-on service costs ~730 of them (97%). Keeping the service
+// warm therefore burns the whole budget before the month is out — and once
+// the budget is gone Render *suspends* the service (503, x-render-routing:
+// suspend) until the quota resets. 2026-11-29 happened exactly like that.
+//
+// So the default is now OFF: the service sleeps when nobody uses it, and the
+// first visitor waits out the cold start. To keep it warm on purpose:
+//   KEEPALIVE=1                    turn it on
+//   KEEPALIVE_WINDOW=9-23          only ping between 09:00-23:00 Beijing time
+//   KEEPALIVE_INTERVAL_MS=600000   ping interval, floored at 10 minutes
+// See docs/render-quota-ledger.md for the hour budget.
+//
 // NOTE: everything here is self-contained — no outer variables — so a
 // typo here can never take the whole process down at require() time.
 // ============================================================
-if (process.env.KEEPALIVE !== '0') {
+const kaEnabled = /^(1|true|on)$/i.test(String(process.env.KEEPALIVE || ''));
+if (!kaEnabled) {
+  // 明确打一行日志：省得日后「以为关了其实没关」。
+  console.log('[keepalive] 未开启 —— 默认按需唤醒(免费层额度有限);要开请设 KEEPALIVE=1');
+}
+if (kaEnabled) {
   try {
     // Render's free tier sleeps a service after ~15 minutes with no *external*
     // inbound traffic. Pinging 127.0.0.1 does not count, so we deliberately
     // hit our own public URL — that is traffic from outside the container and
     // it resets Render's idle timer.
-    const kaInterval = Math.max(60 * 1000, Number(process.env.KEEPALIVE_INTERVAL_MS || 5 * 60 * 1000));
+    // 间隔下限 10 分钟:5 分钟并不省额度,只是多烧请求。
+    const kaInterval = Math.max(10 * 60 * 1000, Number(process.env.KEEPALIVE_INTERVAL_MS || 10 * 60 * 1000));
+    const kaWindow = process.env.KEEPALIVE_WINDOW || '';
     const kaPath = process.env.KEEPALIVE_PATH || '/api/health';
     // keepalive 必须打「公网地址」才有用 —— 打 localhost 重置不了 Render 的空闲计时器,
     // 容器照样被停掉,下一个人打开控制台还是得等冷启动(这就是控制台慢的真正原因)。
@@ -4513,6 +4532,11 @@ if (process.env.KEEPALIVE !== '0') {
       || ('http://127.0.0.1:' + (process.env.PORT || '3000'));
 
     const keepAlive = () => {
+      // 窗口外就不 ping —— 容器该睡就睡,额度才花得少。
+      if (!inKeepaliveWindow(kaWindow, new Date())) {
+        console.log('[keepalive] 窗口外(北京时间 ' + ((new Date().getUTCHours() + 8) % 24) + ' 点,窗口 ' + (kaWindow || '无') + '),跳过');
+        return;
+      }
       let u;
       try { u = new URL(kaPath, kaSelf()); }
       catch (_) { u = new URL('http://127.0.0.1:' + (process.env.PORT || '3000') + kaPath); }
@@ -4533,7 +4557,8 @@ if (process.env.KEEPALIVE !== '0') {
     // Stagger the first ping so it never races the server's own listen().
     setTimeout(keepAlive, 45000);
     setInterval(keepAlive, kaInterval).unref();
-    console.log('[keepalive] armed every ' + Math.round(kaInterval / 1000) + 's -> ' + kaSelf() + kaPath);
+    console.log('[keepalive] armed every ' + Math.round(kaInterval / 1000) + 's -> ' + kaSelf() + kaPath +
+      (kaWindow ? ' | 窗口 ' + kaWindow + '(北京时间)' : ' | 无窗口(等于 24/7 常驻,注意额度)'));
   } catch (e) {
     console.error('[keepalive] disabled (setup failed): ' + e.message);
   }

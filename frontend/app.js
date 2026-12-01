@@ -46,6 +46,7 @@
       auth_ok_register: '注册成功，已加入官方群',
       err_network: '无法连接服务器',
       err_timeout: '服务器响应超时（可能在冷启动）',
+      wakeup_hint: '服务正在唤醒，约需 30 秒，请稍候…',
       err_username_required: '用户名和密码不能为空',
       err_self: '不能加自己',
       err_already_friend: '已经是好友了',
@@ -511,6 +512,7 @@
       auth_ok_register: 'Account created, joined official group',
       err_network: 'Cannot reach server',
       err_timeout: 'Server timed out (likely cold start)',
+      wakeup_hint: 'Waking the server up — about 30 seconds, please wait…',
       err_username_required: 'Username and password required',
       err_self: 'You cannot add yourself',
       err_already_friend: 'Already friends',
@@ -1391,14 +1393,19 @@
     const url = `${API_BASE}/api${path}`;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT);
+    // 免费层是「按需唤醒」的:容器睡着时第一个请求要等 30–60 秒才有人应。
+    // 不给提示的话,用户只看到一个不动的转圈,以为坏了。
+    const wakeTimer = setTimeout(() => toast(t('wakeup_hint'), 8000), 5000);
     let resp;
     try {
       resp = await fetch(url, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ctrl.signal });
     } catch (e) {
       clearTimeout(timer);
+      clearTimeout(wakeTimer);
       throw new Error(e.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK');
     }
     clearTimeout(timer);
+    clearTimeout(wakeTimer);
     let data = null;
     try { data = await resp.json(); } catch {}
     if (!resp.ok) {

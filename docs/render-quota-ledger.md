@@ -1,0 +1,72 @@
+# Render 免费额度账本
+
+> 目的：随时知道「还剩多少小时」「谁在烧」。
+> 背景见《VVeChat 服务暂停复盘与防复发方案》（2026-11-28）。
+
+## 一、额度规则
+
+| 项目 | 数值 |
+|---|---|
+| 免费实例时长（Free instance hours） | **750 小时/月** |
+| 计费口径 | **按 workspace 共享**，不是每个服务各 750 |
+| 单个 Web Service 24/7 常驻一个月 | 约 730 小时（97%） |
+| 额度重置 | 每月 1 日 UTC 00:00（北京时间 08:00） |
+| 触顶后果 | 免费服务被**挂起**（503 + `x-render-routing: suspend`），**不会自己醒**，只能等重置或升级付费 |
+| 预警 | **没有**。750 触顶是直接挂起，没有任何缓冲 |
+
+规则：workspace 内所有免费常驻服务的月耗合计 **≤ 750 小时，并保留至少 20% 缓冲（≤ 600 小时）**。
+
+## 二、当前账目
+
+| 服务 | 类型 | 是否常驻 | 预计月耗 | 保活方式 | 备注 |
+|---|---|---|---|---|---|
+| vvechat | Web Service | **否**（按需唤醒） | ≤ 72 小时 | 无（默认关闭） | 唯一服务，也是唯一可能常驻的服务 |
+
+**常驻预算 = 1 个服务。** workspace 内不允许出现第二个 24/7 常驻的免费 Web Service。
+
+## 三、保活是怎么处理的
+
+保活是**烧额度最狠的动作**：免费服务 15 分钟没人访问就休眠（休眠不计费），
+保活每 10 分钟 ping 一次就把「按需唤醒」变成「24/7 常驻」，730 小时/月 —— 额度月中就没了。
+
+所以现在：**保活默认关闭**（`server.js` 里 `KEEPALIVE` 不为 `1` 就不武装，日志会打
+`[keepalive] 未开启`）。要开必须显式打开，并且给出时段：
+
+| 环境变量 | 作用 | 默认 |
+|---|---|---|
+| `KEEPALIVE` | 总闸。`1` 才开，其余一律关 | **关** |
+| `KEEPALIVE_WINDOW` | 时段，如 `9-23`（北京时间）；跨零点写 `22-6`；`0-24`=一整天 | 无限制 |
+| `KEEPALIVE_INTERVAL_MS` | ping 间隔，代码里**下限 10 分钟**（5 分钟只是多烧请求，不省额度） | 600000 |
+
+窗口判断是纯函数 `keepalive-window.js`，自检：`node tools/test-keepalive-window.js`。
+
+> 额度值要看 Dashboard → `Jack's Workspace` → Workspace Settings → **Billing** 的
+> `Free instance hours`。这一项需要用户本人登录查看，Agent 不碰凭据。
+
+## 四、巡检记录（每周一次）
+
+| 日期 | Free instance hours | 服务状态 | 结论 |
+|---|---|---|---|
+| 2026-11-29 | 未读（用户未提供） | 503 `x-render-routing: suspend` | 推断为额度耗尽：保活每 5 分钟 ping，24/7 常驻 |
+| 2026-12-01 | 未读（用户未提供） | 恢复 200（额度重置后自动恢复） | 保活已改为默认关闭，复发风险解除 |
+
+巡检要点：
+1. Billing 里 `Free instance hours` 超过 **60%** 就该削减保活（没有预警机制）。
+2. `curl -sI https://vvechat.onrender.com/ | grep x-render-routing` 出现 `suspend` 就是被挂起了。
+3. 服务挂起期间**不要 Delete**（不可逆，会丢环境变量/域名/Rewrite 配置），只 Suspend / Resume。
+
+## 五、复核命令
+
+```bash
+# 挂起状态（出现 x-render-routing: suspend 即被挂起）
+curl -s -o /dev/null -D - -m 30 https://vvechat.onrender.com/ | grep -iE "HTTP/2|x-render-routing"
+curl -s -o /dev/null -w "healthz=%{http_code}\n" -m 30 https://vvechat.onrender.com/healthz
+curl -s -o /dev/null -w "api/health=%{http_code}\n" -m 30 https://vvechat.onrender.com/api/health
+```
+
+## 六、长期结论
+
+- 免费层的 750 小时不是「每月赠送的运行时间」，而是「只够让**一个**服务整月不睡」的预算。
+- VVeChat 走**按需唤醒**：第一个访问多等 30–60 秒冷启动（前端已有「服务正在唤醒」提示），
+  换来的额度永远用不完、不会被挂起。
+- 真要 24/7 在线，$7/月 的 Starter 比每月救火便宜。
