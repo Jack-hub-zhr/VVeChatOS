@@ -28,8 +28,12 @@
 
 | 载体 | 状态 | 说明 |
 |---|---|---|
-| `.github/workflows/vvechat-window-keepalive.yml` | **在跑** | 每 10 分钟 ping 一次，只在北京时间 18:00–22:50（UTC 10–14） |
+| `.github/workflows/vvechat-window-keepalive.yml` | **schedule 没触发过** | 文件在仓库里，但 GitHub 只跑过一次手动触发（2026-12-01 17:58）。GitHub 对 10 分钟级高频调度会延迟甚至丢弃，别指望它准点 |
 | `server.js` 内置保活 | **默认关闭** | 要开得显式设 `KEEPALIVE=1`，否则不武装（日志会打「未开启」） |
+| **cron-job.org（站外）** | **需本人暂停** | 用户在 cron-job.org 上建的外部保活任务。Agent 没有它的账号/接入，只能由本人暂停（登录 → 我的定时任务 → 暂停）。**在它停之前，它 ping 一次就等于把服务叫醒一次。** |
+
+**2026-12-01 20:56 实测**：容器在没有保活的情况下自己睡着了（`started_at` 变成 20:56:25，是被一次普通请求叫醒后重启的进程）。
+说明当时**没有任何保活在 ping** —— 额度没在被偷跑。
 
 总闸（一键停用保活，二选一）：
 - Agent 侧：`PUT /repos/Jack-hub-zhr/VVeChatOS/actions/workflows/vvechat-window-keepalive.yml/disable`
