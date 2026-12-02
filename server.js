@@ -3490,7 +3490,7 @@ function sendFriendRequest(me, target, tag) {
   ).run(me.id, target.id, 'pending', now(), String(tag || '').trim().slice(0, 24) || null);
   io.to(`user:${target.id}`).emit('friend:request', {
     id: info.lastInsertRowid,
-    from: { id: me.id, username: me.username, avatar: me.avatar, avatar_color: me.avatar_color },
+    from: { id: me.id, username: me.username, avatar: me.avatar, avatar_color: me.avatar_color, avatar_emoji: me.avatar_emoji },
     created_at: now(),
   });
   return { status: 200, body: { ok: true, requestId: info.lastInsertRowid } };
@@ -3562,7 +3562,8 @@ app.post('/api/friend/request/:id', rateLimit('write'), authRequired, (req, res)
 app.get('/api/friend/requests', authRequired, (req, res) => {
   const rows = db.prepare(`
     SELECT fr.id, fr.status, fr.created_at,
-           u.id AS from_id, u.username AS from_username, u.avatar AS from_avatar
+           u.id AS from_id, u.username AS from_username, u.avatar AS from_avatar,
+           u.avatar_emoji AS from_avatar_emoji, u.avatar_color AS from_avatar_color
     FROM friend_requests fr
     JOIN users u ON u.id = fr.from_user_id
     WHERE fr.to_user_id = ? AND fr.status = 'pending'

@@ -143,6 +143,7 @@
       btn_back: '返回',
       avatar_upload: '上传照片',
       btn_pick_avatar: '选择头像',
+      btn_change_avatar: '更换头像',
       profile_title: '我的资料',
       profile_username: '用户名',
       profile_bio: '个人简介',
@@ -609,6 +610,7 @@
       btn_back: 'Back',
       avatar_upload: 'Upload a photo',
       btn_pick_avatar: 'Choose avatar',
+      btn_change_avatar: 'Change avatar',
       profile_title: 'My profile',
       profile_username: 'Username',
       profile_bio: 'Bio',
@@ -1003,6 +1005,16 @@
     }
     document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
     applyI18n();
+    // 已经打开的浮层不会自己重画 —— 切语言时手动刷一次，
+    // 否则头像选择器、日常引导和动态流会停在旧语言。
+    renderApGrid();
+    renderMomentGuide();
+    renderMoments();
+    // 搜索结果里的按钮是 innerHTML 拼的，切语言时重跑一次搜索。
+    const pin = $('#plus-search-input');
+    if (pin && pin.value.trim() && $('#modal-plus') && !$('#modal-plus').classList.contains('hidden')) {
+      renderPlusResults(pin.value.trim());
+    }
     const lg = $('#lang-glyph');
     if (lg) lg.textContent = lang === 'en' ? '中' : 'EN';
     if (state.user) {
@@ -1346,12 +1358,18 @@
     return text;
   }
 
-  function openAvatarPicker(cur, onPick) {
-    _apState = { emoji: (cur && cur.emoji) || '', img: (cur && cur.img) || '' };
+  // 头像格子的文案跟着界面语言走 —— 切语言时重画一遍就行。
+  function renderApGrid() {
     const grid = $('#ap-grid');
+    if (!grid) return;
     grid.innerHTML = EMOJI_AVATARS.map(em =>
       `<button type="button" class="emoji-pick ${em === _apState.emoji && !_apState.img ? 'selected' : ''}" data-emoji="${em}" title="${em}">${em}</button>`
     ).join('') + `<button type="button" class="emoji-pick-clear" id="ap-clear">${lang === 'en' ? 'Default (first letter)' : '恢复默认（首字母）'}</button>`;
+  }
+  function openAvatarPicker(cur, onPick) {
+    _apState = { emoji: (cur && cur.emoji) || '', img: (cur && cur.img) || '' };
+    const grid = $('#ap-grid');
+    renderApGrid();
     grid.onclick = (e) => {
       const pick = e.target.closest('.emoji-pick');
       if (pick) { _apState = { emoji: pick.dataset.emoji, img: '' }; paintApPreview(); return; }
@@ -1900,65 +1918,6 @@
     renderUnread();
   }
 
-  function _renderChatsLegacy() {
-    const list = $('#chats-list'); const empty = $('#chats-empty');
-    list.innerHTML = '';
-    if (!state.conversations.length) {
-      empty.classList.remove('hidden');
-      const cta = $('#chats-open-official');
-      if (cta) {
-        const official = state.groups.find(g => g.is_official);
-        cta.classList.toggle('hidden', !official);
-        cta.onclick = async () => {
-          if (!official) return;
-          try { await api(`/groups/${official.id}/join`, { method: 'POST' }); } catch (_) {}
-          openChat('group', official.id, official.name, 1);
-          refreshConversations();
-        };
-      }
-      return;
-    }
-    empty.classList.add('hidden');
-    // 置顶的群排最前,官方群照旧最优先,最后按最后一条消息排。
-    const sorted = [...state.conversations].sort((a,b) =>
-      (b.is_official||0)-(a.is_official||0) || (b.pinned||0)-(a.pinned||0) || (b.last_at||0)-(a.last_at||0));
-    for (const c of sorted) {
-      const li = document.createElement('li');
-      li.className = 'list-item';
-      if (state.currentChat && state.currentChat.type===c.type && String(state.currentChat.id)===String(c.id)) li.classList.add('active');
-      const isGroup = c.type==='group';
-      const isOfficial = !!c.is_official;
-      const online = c.type==='user' && isOnline(c.id);
-      const ac = isGroup ? `avatar group ${isOfficial?'official':''}` : 'avatar';
-      const preview = c.last_message
-      ? c.last_message
-      : (isGroup
-          ? (isOfficial ? t('official_sub') : t('group_sub'))
-          : (c.is_new_friend ? (t('friend')) : t('new_msg')));
-      const officialTag = isOfficial ? `<span style="font-size:10px;background:rgba(245,158,11,0.14);color:#b45309;padding:2px 7px;border-radius:6px;border:1px solid rgba(245,158,11,0.30);font-weight:600;">${t('group_sub')==='群聊'?'官方':'Off'}</span>` : '';
-      // avatarStyle() returns a bare CSS declaration list, so it has to be
-      // wrapped in style="..." — dropping that produced broken markup like
-      // <div class="avatar" background:linear-gradient(...)> and the
-      // conversation avatars lost their colour.
-      // 表情头像(📁 之类)用柔白底,别再叠色盘;助手用发光圆环。
-      const avatarBg = isGroup ? '' : (() => {
-        if (c.avatar_emoji) return ' style="background:rgba(255,255,255,0.55)"';
-        const st = avatarStyle(c); return st ? ` style="${st}"` : '';
-      })();
-      const dot = (isGroup || isOfficial) ? '' : `<span class="online-dot"></span>`;
-      const avatarCls = [ac, online?'online':''].filter(Boolean).join(' ');
-      const senderPrefix = c.last_sender_id && c.last_sender_id !== state.user.id && isGroup
-        ? `<span style="color:var(--accent);font-weight:600;">${escapeHtml(userInfo(c.last_sender_id).username)}:</span> ` : '';
-      const unreadHtml = c.unread > 0 ? `<span class="unread">${c.unread>99?'99+':c.unread}</span>` : '';
-      li.innerHTML = `<div class="${avatarCls}"${avatarBg} data-user-avatar="${isGroup ? '' : c.id}">${isGroup ? groupAvatarInner({ name: c.username, is_official: isOfficial, icon_emoji: c.icon_emoji }) : avatarContent(c.username, c.avatar_emoji, 26)}${dot}</div>
-        <div class="meta"><div class="name">${escapeHtml(c.type === 'user' ? displayName(c.username, c.special) : groupDisplayName(c.username, isOfficial))} ${officialTag}${catTag}</div>
-        <div class="preview">${senderPrefix}${escapeHtml(preview)}</div></div>
-        <div class="time">${fmtTime(c.last_at)}</div>${unreadHtml}`;
-      li.addEventListener('click', () => openChat(c.type, c.id, c.username, isOfficial));
-      list.appendChild(li);
-    }
-  }
-
   function renderBell() {
     const list = $('#bell-list'); const badge = $('#bell-badge');
     const pending = state.requests.filter(r => r.status==='pending');
@@ -1968,7 +1927,11 @@
     list.innerHTML = '';
     for (const r of pending) {
       const div = document.createElement('div'); div.className='req-item';
-      div.innerHTML = `<div class="avatar sm" data-user-avatar="${r.from_id}">${avatarInner(r)}</div>
+      // 申请行的字段叫 from_username / from_avatar —— 先摊成「用户对象」
+      // 再交给 avatarInner，否则头像会渲染成 "?"。
+      const who = { id: r.from_id, username: r.from_username, avatar: r.from_avatar,
+                    avatar_emoji: r.from_avatar_emoji, avatar_color: r.from_avatar_color };
+      div.innerHTML = `<div class="avatar sm" style="${avatarBgOf(who)}" data-user-avatar="${r.from_id}">${avatarInner(who)}</div>
         <div class="meta"><div class="name">${escapeHtml(r.from_username)}</div>
         <div class="sub">${t('req_want')}${fmtTime(r.created_at)}</div></div>
         <div class="actions">
@@ -2184,7 +2147,6 @@
       if (giMeta) giMeta.textContent = memberCountLabel(roster.length);
       for (const m of roster) {
         const row = document.createElement('div'); row.className = 'settings-row';
-        const bg = m.avatar_color ? `background:linear-gradient(135deg, ${m.avatar_color}, ${shade(m.avatar_color, -25)})` : '';
         const role = m.is_admin ? (lang==='zh'?'群主':'Owner') : (m.role === 1 ? (lang==='zh'?'群管':'Admin') : '');
         const right = [];
         if (m.id === state.user.id) right.push(`<span class="settings-value" style="font-size:12px;color:var(--muted);">${lang==='zh'?'我':'Me'}</span>`);
@@ -2342,6 +2304,8 @@
   async function openChat(type, id, title, isOfficial) {
     // 离开上一个会话 —— 先把它没写完的话存成草稿。
     saveCurrentDraft();
+    // 「日常」浮层和聊天区都占右栏 —— 开着日常点会话会把两层叠在一起。
+    closeMoments();
     state.currentChat = {type, id, title, isOfficial};
     state.typingUsers.clear();
     renderTyping();
@@ -3779,15 +3743,15 @@
     $('#profile-body').innerHTML = `<form id="form-edit-profile">
       <div class="profile-head">
         <div class="avatar lg" id="edit-avatar-preview" style="${previewStyle}">${previewInner}</div>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-edit-avatar">${lang === 'zh' ? '更换头像' : 'Change avatar'}</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-edit-avatar" data-i18n="btn_change_avatar">${lang === 'zh' ? '更换头像' : 'Change avatar'}</button>
       </div>
 
-      <label class="field"><span class="field-label">${t('profile_username')}</span><input id="edit-username" type="text" value="${escapeHtml(state.user.username)}" maxlength="24" /></label>
-      <label class="field"><span class="field-label">${t('profile_bio')}</span><textarea id="edit-bio" rows="3" maxlength="200" placeholder="${t('profile_bio_ph')}">${escapeHtml(state.user.bio || '')}</textarea></label>
+      <label class="field"><span class="field-label" data-i18n="profile_username">${t('profile_username')}</span><input id="edit-username" type="text" value="${escapeHtml(state.user.username)}" maxlength="24" /></label>
+      <label class="field"><span class="field-label" data-i18n="profile_bio">${t('profile_bio')}</span><textarea id="edit-bio" rows="3" maxlength="200" placeholder="${t('profile_bio_ph')}" data-i18n-ph="profile_bio_ph">${escapeHtml(state.user.bio || '')}</textarea></label>
       <div class="modal-msg" id="edit-profile-msg"></div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" data-close="modal-profile">${t('cancel')}</button>
-        <button type="submit" class="btn btn-primary">${t('btn_save')}</button>
+        <button type="button" class="btn btn-ghost" data-close="modal-profile" data-i18n="cancel">${t('cancel')}</button>
+        <button type="submit" class="btn btn-primary" data-i18n="btn_save">${t('btn_save')}</button>
       </div></form>`;
 
     // 头像:表情或照片,都用统一的选择器。
@@ -4222,7 +4186,7 @@
            <button type="button" class="moment-act" data-act="comment" title="${t('moment_comment')}">💬</button>
            ${mine ? `<button type="button" class="moment-act" data-act="del" title="${t('moment_delete')}">🗑</button>` : ''}`;
       return `<div class="moment-post${isDraft ? ' is-draft' : ''}" data-id="${m.id}">
-        <div class="avatar sm moment-post-avatar" style="${avatarBgOf(u)}">${avatarInner(u)}</div>
+        <div class="avatar sm moment-post-avatar" style="${avatarBgOf(u)}" data-user-avatar="${u.id}">${avatarInner(u)}</div>
         <div class="meta">
           <div class="name">${escapeHtml(u.username || '')}</div>
           ${isDraft ? `<div class="moment-draft-badge">📝 ${t('moment_draft_badge')}</div>` : ''}
@@ -5028,7 +4992,7 @@
     renderChats();
   }
   function onFriendRequest(req) {
-    state.requests.unshift({id:req.id, from_id:req.from.id, from_username:req.from.username, from_avatar:req.from.avatar, created_at:req.created_at});
+    state.requests.unshift({id:req.id, from_id:req.from.id, from_username:req.from.username, from_avatar:req.from.avatar, from_avatar_emoji:req.from.avatar_emoji, from_avatar_color:req.from.avatar_color, created_at:req.created_at});
     state.unreadRequests++; renderBell();
     toast(t('toast_friend_req', req.from.username));
   }
@@ -6655,12 +6619,9 @@
         return;
       }
       results.innerHTML = users.map(u => {
-        const bg = u.avatar_color
-          ? `background:linear-gradient(135deg, ${u.avatar_color}, ${shade(u.avatar_color, -25)});`
-          : '';
-        const letter = escapeHtml((u.username || '?').slice(0, 1).toUpperCase());
+        const bg = avatarBgOf(u);
         return `<div class="plus-result">
-          <div class="avatar sm" style="${bg}">${letter}</div>
+          <div class="avatar sm"${bg ? ` style="${bg}"` : ''} data-user-avatar="${u.id}">${avatarInner(u)}</div>
           <div class="plus-result-name">${escapeHtml(u.username)}</div>
           <button class="plus-result-btn" data-act="add" data-uid="${u.id}" data-name="${escapeHtml(u.username)}">${t('add_friend')}</button>
           <button class="plus-result-btn" data-act="chat" data-uid="${u.id}" data-name="${escapeHtml(u.username)}">${t('send_message')}</button>
