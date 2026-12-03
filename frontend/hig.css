@@ -1,0 +1,294 @@
+/* ============================================================
+   HIG LAYER — 2026-12-03
+   ------------------------------------------------------------
+   按 Apple Human Interface Guidelines 重排层次与材质。
+   参照：dickwu/apple-design-skill（references/hig/*.md）
+
+   核心结论（liquid-glass.md › The two layers）：
+     内容层（文字、列表、聊天区、卡片）**不做玻璃** —— 玻璃只属于
+     浮在内容之上的功能层（顶栏、导航、标签栏、弹窗）。
+     玻璃叠玻璃会把层次糊掉，而层次正是这种材质存在的理由。
+
+   这一层同时守住用户定下的视觉底线：**通透，不磨砂**。
+   所以内容层是「有颜色、没模糊」，功能层才是「有模糊的玻璃」，
+   而且模糊半径都压在 14–20px —— 大面积一糊就成磨砂，壁纸也没了。
+
+   载入顺序在 style.css / glass.css 之后，所以同优先级下这里说了算。
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   1. 材质令牌
+   ------------------------------------------------------------ */
+:root {
+  /* 次要文字（分段标题、时间戳）在亮背景上要 4.5:1 —— 原来的
+     #9aa8bd 只有 2.5:1，压在壁纸的亮带上几乎看不见。 */
+  --muted-2: #64748b;
+}
+body.dark, body.theme-dark { --muted-2: #7f8a9c; }
+@media (prefers-color-scheme: dark) {
+  body:not(.theme-light):not(.theme-dark) { --muted-2: #7f8a9c; }
+}
+
+body {
+  /* 功能层的玻璃：轻模糊 + 提饱和，薄薄一层，底下还看得见内容 */
+  --hig-blur-float: 16px;
+  --hig-sat-float: 175%;
+  /* 内容层：不模糊，只靠底色 + 发丝边 + 阴影分层 */
+  --hig-panel-fill: rgba(255, 255, 255, 0.34);
+  --hig-panel-edge: rgba(255, 255, 255, 0.60);
+  --hig-panel-shadow: 0 10px 30px rgba(30, 80, 150, 0.10);
+  /* 导航选中态用的强调色 —— 一个颜色只表一件事：你在哪 */
+  --hig-selected: var(--accent);
+  /* 触摸目标：移动端 44pt 是 HIG 的默认，最小 28pt */
+  --hig-tap: 44px;
+}
+body.dark {
+  --hig-panel-fill: rgba(20, 24, 32, 0.42);
+  --hig-panel-edge: rgba(255, 255, 255, 0.10);
+  --hig-panel-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+}
+
+/* ------------------------------------------------------------
+   2. 内容层 —— 通透，不用玻璃
+   （layout.md › Visual hierarchy / liquid-glass.md › Where the material belongs）
+   ------------------------------------------------------------ */
+body .app-shell {
+  background: rgba(255, 255, 255, 0.10);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* 侧栏是导航，但 HIG 说侧栏比工具栏更实 —— 让内容压得住 */
+body .list-pane {
+  background: var(--hig-panel-fill);
+  border-color: var(--hig-panel-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), var(--hig-panel-shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body.dark .list-pane {
+  background: var(--hig-panel-fill);
+  border-color: var(--hig-panel-edge);
+}
+/* 右栏（聊天区 / 日常 / 设置）是纯内容层。
+   给它一层极淡的底 —— 不是磨砂（没有模糊），只是让文字有个稳定的地，
+   壁纸照样清晰可见。（accessibility.md：正文对比度要够） */
+body .right-pane {
+  background:
+    radial-gradient(700px 500px at 90% 10%, rgba(59, 130, 246, 0.05), transparent 60%),
+    radial-gradient(500px 400px at 10% 90%, rgba(14, 165, 233, 0.05), transparent 60%),
+    rgba(255, 255, 255, 0.16);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body.dark .right-pane {
+  background: rgba(20, 24, 32, 0.24);
+}
+/* 聊天头部是工具栏，属于功能层 —— 保留轻玻璃 */
+body .chat-header {
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(var(--hig-blur-float)) saturate(var(--hig-sat-float));
+  -webkit-backdrop-filter: blur(var(--hig-blur-float)) saturate(var(--hig-sat-float));
+}
+body.dark .chat-header {
+  background: rgba(20, 24, 32, 0.34);
+}
+
+/* ------------------------------------------------------------
+   3. 功能层 —— 顶栏、导航、标签栏、弹窗才有玻璃
+   ------------------------------------------------------------ */
+body .topbar {
+  background: rgba(255, 255, 255, 0.30);
+  backdrop-filter: blur(var(--hig-blur-float)) saturate(var(--hig-sat-float));
+  -webkit-backdrop-filter: blur(var(--hig-blur-float)) saturate(var(--hig-sat-float));
+}
+body.dark .topbar {
+  background: rgba(20, 24, 32, 0.38);
+}
+/* 桌面导航条 */
+body .rail-pane {
+  background: rgba(255, 255, 255, 0.30);
+  backdrop-filter: blur(var(--hig-blur-float)) saturate(var(--hig-sat-float));
+  -webkit-backdrop-filter: blur(var(--hig-blur-float)) saturate(var(--hig-sat-float));
+}
+body.dark .rail-pane {
+  background: rgba(20, 24, 32, 0.42);
+}
+/* 弹窗 / 菜单 / 移动端 sheet：浮在最上层，玻璃最实 */
+body .modal-card,
+body .theme-menu,
+body .mobile-menu-sheet {
+  backdrop-filter: blur(20px) saturate(var(--hig-sat-float));
+  -webkit-backdrop-filter: blur(20px) saturate(var(--hig-sat-float));
+}
+
+/* ------------------------------------------------------------
+   4. 导航条选中态 —— 单色，不用彩色药丸
+   （tab-bars.md › Best practices：tab bar 要有文字标签；
+     color.md / liquid-glass.md › Color on glass：颜色留给状态和主操作）
+   ------------------------------------------------------------ */
+.side-nav-item { position: relative; }
+.side-nav-item::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 50%;
+  width: 4px; height: 0;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: var(--hig-selected);
+  transition: height 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.side-nav-item.active::before { height: 26px; }
+.side-nav-item.active {
+  background: transparent;
+  color: var(--hig-selected);
+  box-shadow: none;
+}
+.side-nav-item.active .side-nav-ic {
+  color: var(--hig-selected);
+  background: transparent;
+  box-shadow: none;
+}
+/* 线性图标没有实心版，选中时靠「更粗的描边」表示填充感 */
+.side-nav-item.active .side-nav-ic svg {
+  stroke-width: 2.2;
+}
+.side-nav-item.active .side-nav-label { font-weight: 700; }
+body.dark .side-nav-item.active .side-nav-ic { color: #7ea6ff; }
+
+/* ------------------------------------------------------------
+   5. 命中区 —— 移动端 44pt 默认 / 28pt 最小
+   （accessibility.md › Vision / Pointing devices）
+   ------------------------------------------------------------ */
+@media (max-width: 820px) {
+  body .icon-btn,
+  body .icon-btn-sm,
+  body #ai-sidebar-toggle,
+  body .ai-new-btn { width: var(--hig-tap); height: var(--hig-tap); }
+  .side-nav-item { min-height: var(--hig-tap); justify-content: center; }
+  .composer-row .emoji-btn,
+  .composer-row .attach-btn,
+  .composer-row .mention-btn { width: var(--hig-tap); height: var(--hig-tap); }
+}
+
+/* ------------------------------------------------------------
+   6. 浮动标签栏 —— 内容从它下面流过，但别被它压住
+   （tab-bars.md › Phone：标签栏浮在内容之上）
+   ------------------------------------------------------------ */
+@media (max-width: 820px) {
+  body .rail-pane {
+    background: rgba(255, 255, 255, 0.58);
+    backdrop-filter: blur(20px) saturate(var(--hig-sat-float));
+    -webkit-backdrop-filter: blur(20px) saturate(var(--hig-sat-float));
+    border-color: rgba(255, 255, 255, 0.62);
+  }
+  body.dark .rail-pane {
+    background: rgba(20, 24, 32, 0.66);
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+  /* 手机标签栏的选中态：强调色图标 + 加重文字 + 图标一层淡色底。
+     指示条压在半透明胶囊上会像「浮在内容上的一根短线」，
+     而 iPadOS 18 的选中图标本来就是一层 tonal 底，不是渐变药丸。 */
+  .side-nav-item::before { display: none; }
+  body:not(.theme-550c) .side-nav-item.active .side-nav-ic {
+    background: color-mix(in srgb, var(--hig-selected) 16%, transparent);
+  }
+  body.dark:not(.theme-550c) .side-nav-item.active .side-nav-ic {
+    background: color-mix(in srgb, var(--hig-selected) 26%, transparent);
+  }
+  .side-nav-item.active { color: var(--hig-selected); }
+  .side-nav-item.active .side-nav-ic { box-shadow: none; }
+  .side-nav-item.active .side-nav-ic svg { stroke-width: 2.2; }
+  /* 给浮在上面的标签栏留出位置：最后一条消息/最后一项不能被压住。
+     .pane 才是真正滚动的那一栏，补在它下面才有效。 */
+  body .pane { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  body .chat-messages { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  /* 动态流最后一条也不能被浮动标签栏压住 */
+  body #moment-view { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  body .chat-composer { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  /* 标签栏内边距：胶囊上下各留一点，选中图标的淡色底才不会贴边 */
+  body .rail-pane { padding: 6px 6px 8px; }
+  /* 手机上的右栏同样是内容层：去掉那层薄雾，换成极淡的底 */
+  body .right-pane {
+    background: rgba(255, 255, 255, 0.20);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  body.dark .right-pane { background: rgba(20, 24, 32, 0.40); }
+}
+
+/* ------------------------------------------------------------
+   7. 断点 —— 按「可用空间」排版，不按设备名
+   （layout.md › Size classes）
+   ------------------------------------------------------------ */
+@media (min-width: 1440px) {
+  body .list-pane { width: 320px; }
+  body .rail-pane { width: 76px; }
+}
+@media (min-width: 1100px) and (max-width: 1439px) {
+  body .list-pane { width: 300px; }
+  body .rail-pane { width: 72px; }
+}
+@media (min-width: 821px) and (max-width: 1099px) {
+  body .list-pane { width: 264px; }
+  body .rail-pane { width: 66px; }
+  .side-nav-label { font-size: 10px; }
+}
+@media (max-width: 520px) {
+  .side-nav-label { font-size: 10px; }
+}
+
+/* 横屏手机：高度紧张，先给顶栏和标签栏让路 */
+@media (max-height: 480px) and (orientation: landscape) {
+  body .topbar { height: 44px; }
+  body .chat-header { height: 44px; }
+  body .rail-pane { padding: 3px 6px; bottom: calc(4px + env(safe-area-inset-bottom)); }
+  .side-nav-item { min-height: 38px; padding: 2px; }
+  .side-nav-label { display: none; }
+  body .chat-messages { padding-bottom: calc(48px + env(safe-area-inset-bottom)); }
+}
+
+/* ------------------------------------------------------------
+   8. 系统说不要透明，就给不透明
+   （liquid-glass.md › Review checklist › Accessibility states）
+   ------------------------------------------------------------ */
+@media (prefers-reduced-transparency: reduce) {
+  body .topbar,
+  body .rail-pane,
+  body .chat-header,
+  body .list-pane,
+  body .modal-card,
+  body .theme-menu,
+  body .mobile-menu-sheet {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  body .topbar,
+  body .chat-header { background: rgba(255, 255, 255, 0.92); }
+  body .list-pane { background: rgba(255, 255, 255, 0.94); }
+  body .rail-pane { background: rgba(255, 255, 255, 0.94); }
+  body.dark .topbar,
+  body.dark .chat-header,
+  body.dark .list-pane,
+  body.dark .rail-pane { background: rgba(22, 26, 34, 0.94); }
+}
+@media (prefers-contrast: more) {
+  body .list-pane,
+  body .rail-pane,
+  body .topbar { border-color: rgba(30, 80, 150, 0.42); }
+  body.dark .list-pane,
+  body.dark .rail-pane,
+  body.dark .topbar { border-color: rgba(255, 255, 255, 0.34); }
+  .side-nav-item.active { color: var(--accent); }
+}
+
+/* ------------------------------------------------------------
+   9. 550C 终端主题：硬边等宽，不碰玻璃
+   ------------------------------------------------------------ */
+body.theme-550c .topbar,
+body.theme-550c .rail-pane,
+body.theme-550c .chat-header,
+body.theme-550c .list-pane,
+body.theme-550c .modal-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
