@@ -26,4 +26,14 @@ function inKeepaliveWindow(window, date) {
   return from <= to ? (hour >= from && hour < to) : (hour >= from || hour < to);
 }
 
-module.exports = { inKeepaliveWindow, BEIJING_OFFSET_HOURS };
+// 默认值放这儿(而不是散在 server.js 里),好让自检能直接断言真实取值。
+//   intervalMs 15 分钟 —— Render 免费层 15 分钟没人访问就停容器,再密也只是多烧请求
+//   window     北京时间 20:00-22:00 —— 每天 2 小时 ≈ 60 小时/月,占 750 小时额度的 8%
+module.exports = {
+  inKeepaliveWindow,
+  BEIJING_OFFSET_HOURS,
+  KEEPALIVE_DEFAULTS: {
+    intervalMs: 15 * 60 * 1000,
+    window: '20-22',
+  },
+};

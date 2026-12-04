@@ -9,7 +9,9 @@
 'use strict';
 
 const assert = require('assert');
-const { inKeepaliveWindow } = require('../keepalive-window.js');
+const fs = require('fs');
+const path = require('path');
+const { inKeepaliveWindow, KEEPALIVE_DEFAULTS } = require('../keepalive-window.js');
 
 let pass = 0, fail = 0;
 function step(name, fn) {
@@ -65,6 +67,28 @@ step('写坏了就不限制(宁可多 ping,别静默不响)', () => {
 step('空格认得,负号当写坏了处理', () => {
   assert.strictEqual(inKeepaliveWindow(' 9 - 23 ', at(10)), true);
   assert.strictEqual(inKeepaliveWindow('-3-2', at(1)), true);   // 解析不了 → 不限制
+});
+
+console.log('\n[5] 2026-12-04 定的服务端默认值');
+step('默认间隔 15 分钟', () => {
+  assert.strictEqual(KEEPALIVE_DEFAULTS.intervalMs, 15 * 60 * 1000);
+});
+step('默认窗口 20-22 = 每天 2 小时 ≈ 60 小时/月（在账本的 600 小时上限内）', () => {
+  assert.strictEqual(KEEPALIVE_DEFAULTS.window, '20-22');
+  const hours = [];
+  for (let h = 0; h < 24; h++) if (inKeepaliveWindow(KEEPALIVE_DEFAULTS.window, at(h))) hours.push(h);
+  assert.deepStrictEqual(hours, [20, 21], '窗口不是 20 点和 21 点：' + JSON.stringify(hours));
+  const monthly = hours.length * 30;
+  assert.ok(monthly <= 600, '每月 ' + monthly + ' 小时，超过账本里的 600 小时上限');
+});
+step('server.js 用的是这套默认值（不是又抄了一份字面量）', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.ok(src.includes('KEEPALIVE_DEFAULTS.intervalMs'), 'server.js 没引用默认间隔');
+  assert.ok(src.includes('KEEPALIVE_DEFAULTS.window'), 'server.js 没引用默认窗口');
+});
+step('总闸：显式 KEEPALIVE=0 才关（默认是武装的）', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.ok(/0\|false\|off\|no/.test(src), 'server.js 里找不到「显式关闭」的开关写法');
 });
 
 console.log(`\n结果: ${pass} 通过, ${fail} 失败\n`);
