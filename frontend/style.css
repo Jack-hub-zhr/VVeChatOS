@@ -611,6 +611,19 @@ body.dark .topbar { background: rgba(20, 24, 32, 0.30); border-bottom-color: rgb
 /* The Jack shield pill must not push the row wider than the bar. */
 #topbar-jack-pill { flex-shrink: 0; }
 
+/* 品牌 lockup：logo 在左，文字在右 */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand-logo {
+  display: block;
+  height: 22px;
+  width: auto;
+  /* 玻璃底上要有一点点投影，纯色 logo 会飘 */
+  filter: drop-shadow(0 1px 2px rgba(30, 80, 150, 0.28));
+}
 .brand-name {
   font-weight: 800; font-size: 18px;
   letter-spacing: 0;
@@ -4632,6 +4645,7 @@ body.dark .mobile-menu-scrim { background: rgba(0, 0, 0, 0.34); }
      phone they read oversized. These are the sizes the reference app
      uses at the same width. */
   .brand-name { font-size: 16px; }
+  .brand-logo { height: 18px; }
   .beta-tag { height: 20px; padding: 0 10px; font-size: 11px; min-width: 24px; }
   .topbar { height: 44px; padding: 0 10px 0 12px; gap: 8px; }
   .icon-btn { width: 32px; height: 32px; }

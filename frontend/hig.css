@@ -292,3 +292,5 @@ body.theme-550c .modal-card {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+/* 550C 是硬边等宽的终端主题 —— 渐变 logo 放进去格格不入 */
+body.theme-550c .brand-logo { display: none; }
