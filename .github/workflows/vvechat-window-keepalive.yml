@@ -1,9 +1,9 @@
 name: vvechat-window-keepalive
 
 on:
-  schedule:
-    # UTC 10:00-14:50 = 北京时间 18:00-22:50，每 5 分钟唤醒一次
-    - cron: '*/5 10-14 * * *'
+  schedule:    # UTC 12:00-13:59 = 北京时间 20:00-21:59，每 15 分钟唤醒一次
+    # （与服务端内置保活的窗口 20-22 一致；GitHub 的高频 schedule 不准点）
+    - cron: '*/15 12-13 * * *'
   workflow_dispatch:
 
 jobs:
