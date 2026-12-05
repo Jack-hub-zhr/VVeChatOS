@@ -1039,7 +1039,7 @@ const chatGuard = makeChatGuard('content');
 // AI 对话的正文在 message 字段;history 是历史对话,不算进「单次请求总负载」。
 const aiChatGuard = makeChatGuard('message', { exclude: ['history'] });
 
-// 24 小时待命的安全 agent:每 5 分钟自检一遍防火墙还活着没,
+// 24 小时待命的安全 agent:每 15 分钟自检一遍防火墙还活着没,
 // 有异常就写进事件表 —— 控制台那边立刻能看到。
 const firewallAgentGet = async (url, opts = {}) => {
   const ctrl = new AbortController();

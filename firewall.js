@@ -13,7 +13,7 @@
      · 超大包、超长 URL、异常方法、头注入
 
    另外有一个常驻的「安全 agent」:24 小时待命,
-   每 5 分钟自检一遍防火墙还活着没、有没有异常流量,
+   每 15 分钟自检一遍防火墙还活着没、有没有异常流量,
    有问题立刻写进事件表 —— 控制台那边就能看到。
    自检不通过时,它会自己写一条新规则补上漏掉的检测(写进 firewall_rules 表),
    规则立刻生效 —— 不用等人来改代码。
@@ -457,11 +457,13 @@ function createFirewall(opts) {
   }
 
   // ---------- 24 小时待命的安全 agent ----------
-  // 每 5 分钟:
+  // 每 15 分钟:
   //   1) 自检 —— 用几个已知攻击载荷打自己,确认防火墙真的在拦;
   //   2) 巡场  —— 看最近的拦截量,突然暴涨就是有人在扫;
   //   3) 报数  —— 结果写进事件表,控制台能看。
-  const agentInterval = 5 * 60 * 1000;
+  // 15 分钟 = 用户定的节奏(跟保活程序一致);巡场的回看窗口必须等于它,
+  // 否则两次自检之间的那段拦截量根本没人看 —— 窗口比间隔短就会漏。
+  const agentInterval = 15 * 60 * 1000;
   let agentTimer = null;
   let agentBusy = false;
 
@@ -575,17 +577,17 @@ function createFirewall(opts) {
           }
         }
       }
-      // 巡场:最近 5 分钟被拦了 50 次以上 —— 有人在集中扫。
+      // 巡场:最近一个自检周期内被拦了 50 次以上 —— 有人在集中扫。
       if (db) {
         try {
-          const since = now() - 5 * 60 * 1000;
+          const since = now() - agentInterval;
           const row = db.prepare(
             'SELECT COUNT(*) AS n, COUNT(DISTINCT ip) AS ips FROM security_events WHERE ts >= ? AND action = ?'
           ).get(since, 'blocked');
           if (row.n >= 50) {
             record({
               ip: 'agent', kind: 'attack_spike', severity: 'high',
-              action: 'logged', detail: row.n + ' 次拦截 / ' + row.ips + ' 个 IP(5 分钟内)'
+              action: 'logged', detail: row.n + ' 次拦截 / ' + row.ips + ' 个 IP(' + Math.round(agentInterval / 60000) + ' 分钟内)'
             });
           }
         } catch (_) {}

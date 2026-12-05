@@ -243,6 +243,11 @@ const cfIp = () => '203.0.113.' + (100 + (fakeSeq++));
       try { fsx.unlinkSync(tmp); } catch (_) {}
     }
   });
+  await step('agent 自检间隔 = 15 分钟(跟保活程序一个节奏)', async () => {
+    const r = await call('/security/overview?limit=1', { token });
+    const a = (r.data.stats && r.data.stats.agent) || {};
+    assert.equal(a.intervalMs, 15 * 60 * 1000, '间隔不是 15 分钟:' + a.intervalMs);
+  });
   await step('安全接口要管理员权限', async () => {
     const r = await call('/security/overview');
     assert.equal(r.status, 401);

@@ -310,7 +310,9 @@
     }
     const agentEl = $('#fw-agent');
     if (agentEl) {
-      agentEl.textContent = 'agent · 自检 ' + agent.checks + ' 次 · 失败 ' + agent.failures +
+      // 间隔从接口拿,别在这儿写死 —— 写死过一次就忘了跟着改。
+      agentEl.textContent = 'agent · 每 ' + Math.round((agent.intervalMs || 0) / 60000) + ' 分钟自检一次 · ' +
+        agent.checks + ' 次 · 失败 ' + agent.failures +
         ' 次 · 自动补规则 ' + (agent.fixes || 0) + ' 条 · 上次 ' + (agent.lastCheckAt ? fmtTime(agent.lastCheckAt) : '—') +
         (agent.lastCheckOk === false ? ' · ⚠ 自检未通过' : ' · 正常');
     }
