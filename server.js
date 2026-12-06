@@ -1180,6 +1180,8 @@ app.get('/api/control/deploy', authRequired, requireAdmin, (req, res) => {
     // 保活状态:控制台显示「有没有武装、多久 ping 一次、上次结果如何」
     keepalive: {
       armed: !!keepaliveState.armed,
+      // 环境变量原值 —— 线上保活没武装时,一眼看出是不是 KEEPALIVE=0 在按死它。
+      env: process.env.KEEPALIVE || '',
       intervalMs: keepaliveState.intervalMs || 0,
       window: keepaliveState.window || '',
       target: keepaliveState.target || '',
@@ -4548,7 +4550,8 @@ process.on('unhandledRejection', (e) => console.error('[VVeChat] unhandledReject
 //   KEEPALIVE=0                    turn it off (back to on-demand wake-up)
 //   KEEPALIVE_WINDOW=9-23          only ping between 09:00-23:00 Beijing time
 //   KEEPALIVE_INTERVAL_MS=600000   ping interval, floored at 10 minutes
-// Defaults: on, every 15 min, Beijing 20:00-22:00 (≈60 h/month, 8% of quota).
+// Defaults: on, every 10 min, 24/7 until 2027-01-01 (then Beijing 20:00-22:00).
+//   24/7 costs ~744 h of the 750 h monthly budget — only VVeChat may stay awake.
 // See docs/render-quota-ledger.md for the hour budget.
 //
 // NOTE: everything here is self-contained — no outer variables — so a
