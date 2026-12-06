@@ -11,7 +11,9 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { inKeepaliveWindow, KEEPALIVE_DEFAULTS } = require('../keepalive-window.js');
+const {
+  inKeepaliveWindow, keepaliveActive, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS,
+} = require('../keepalive-window.js');
 
 let pass = 0, fail = 0;
 function step(name, fn) {
@@ -22,6 +24,10 @@ function step(name, fn) {
 // 北京时间 h 点 = UTC (h-8) 点
 function at(h) {
   return new Date(Date.UTC(2026, 0, 15, ((h - 8) % 24 + 24) % 24, 30));
+}
+// 任意日期的北京时间 h 点
+function atOn(y, mo, d, h) {
+  return new Date(Date.UTC(y, mo, d, ((h - 8) % 24 + 24) % 24, 30));
 }
 
 console.log('\n[1] 不设窗口 = 不限制');
@@ -70,10 +76,12 @@ step('空格认得,负号当写坏了处理', () => {
 });
 
 console.log('\n[5] 2026-12-04 定的服务端默认值');
-step('默认间隔 15 分钟', () => {
-  assert.strictEqual(KEEPALIVE_DEFAULTS.intervalMs, 15 * 60 * 1000);
+step('默认间隔 15 分钟 → 改 10 分钟(15 分钟卡在 Render 空闲阈值上会踩线睡掉)', () => {
+  assert.strictEqual(KEEPALIVE_DEFAULTS.intervalMs, 10 * 60 * 1000);
+  // 必须严格小于 Render 的 15 分钟空闲阈值,否则容器照样被停。
+  assert.ok(KEEPALIVE_DEFAULTS.intervalMs < 15 * 60 * 1000, '间隔必须 < 15 分钟');
 });
-step('默认窗口 20-22 = 每天 2 小时 ≈ 60 小时/月（在账本的 600 小时上限内）', () => {
+step('回落窗口仍是 20-22 = 每天 2 小时 ≈ 60 小时/月（周期末之后的省额度模式）', () => {
   assert.strictEqual(KEEPALIVE_DEFAULTS.window, '20-22');
   const hours = [];
   for (let h = 0; h < 24; h++) if (inKeepaliveWindow(KEEPALIVE_DEFAULTS.window, at(h))) hours.push(h);
@@ -89,6 +97,29 @@ step('server.js 用的是这套默认值（不是又抄了一份字面量）', (
 step('总闸：显式 KEEPALIVE=0 才关（默认是武装的）', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.ok(/0\|false\|off\|no/.test(src), 'server.js 里找不到「显式关闭」的开关写法');
+});
+
+console.log('\n[6] 2026-12-06 定的 24/7 全天候（只留 VVeChat）');
+step('本周期末之前：任何时刻都 ping（24/7）', () => {
+  for (let h = 0; h < 24; h++) {
+    assert.ok(keepaliveActive('20-22', atOn(2026, 11, 15, h)), '小时 ' + h + ' 应该在 24/7 期内');
+  }
+});
+step('本周期末之后：回落到 20-22 窗口（1 月整月 24/7 必定爆额度）', () => {
+  assert.strictEqual(keepaliveActive('20-22', atOn(2027, 0, 2, 12)), false);
+  assert.strictEqual(keepaliveActive('20-22', atOn(2027, 0, 2, 20)), true);
+  assert.strictEqual(keepaliveActive('20-22', atOn(2027, 0, 2, 21)), true);
+  assert.strictEqual(keepaliveActive('20-22', atOn(2027, 0, 2, 23)), false);
+});
+step('截止点 = 2027-01-01 00:00 UTC（北京 08:00 额度重置那一刻）', () => {
+  assert.strictEqual(FULL_UNTIL_UTC, Date.UTC(2027, 0, 1, 0, 0));
+  // 12-31 24:00 UTC 之前都算 24/7 期
+  assert.ok(keepaliveActive('20-22', new Date(Date.UTC(2026, 11, 31, 23, 59))), '12-31 最后一分钟应该还在 24/7 期内');
+});
+step('keepalive.js（sidecar）跟 server.js 用同一个判断函数', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'keepalive.js'), 'utf8');
+  assert.ok(src.includes('keepaliveActive'), 'keepalive.js 还在用旧的 inKeepaliveWindow');
+  assert.ok(src.includes('KEEPALIVE_DEFAULTS'), 'keepalive.js 没引用默认值');
 });
 
 console.log(`\n结果: ${pass} 通过, ${fail} 失败\n`);

@@ -18,7 +18,7 @@ const Database = require('better-sqlite3');
 const { Server: SocketIOServer } = require('socket.io');
 const { createFirewall } = require('./firewall.js');
 const { realIp, realIpOf, validateChatInput, createChatRateLimiter, escapeHtml, CHAT_MAX_IMAGE } = require('./security-core.js');
-const { inKeepaliveWindow, KEEPALIVE_DEFAULTS } = require('./keepalive-window.js');
+const { inKeepaliveWindow, keepaliveActive, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS } = require('./keepalive-window.js');
 const crypto = require('crypto');
 const authCrypto = require('./auth-crypto.js');
 
@@ -1177,6 +1177,19 @@ app.get('/api/control/deploy', authRequired, requireAdmin, (req, res) => {
     started_at: SERVER_STARTED_AT,
     jwt_secret_is_default: !process.env.JWT_SECRET,
     pepper_in_db: true,
+    // 保活状态:控制台显示「有没有武装、多久 ping 一次、上次结果如何」
+    keepalive: {
+      armed: !!keepaliveState.armed,
+      intervalMs: keepaliveState.intervalMs || 0,
+      window: keepaliveState.window || '',
+      target: keepaliveState.target || '',
+      active: keepaliveState.armed ? keepaliveActive(keepaliveState.window, new Date()) : false,
+      fullUntil: FULL_UNTIL_UTC,
+      pings: keepaliveState.pings || 0,
+      lastPingAt: keepaliveState.lastPingAt || 0,
+      lastStatus: keepaliveState.lastStatus || 0,
+      lastError: keepaliveState.lastError || '',
+    },
   });
 });
 
@@ -4542,6 +4555,8 @@ process.on('unhandledRejection', (e) => console.error('[VVeChat] unhandledReject
 // typo here can never take the whole process down at require() time.
 // ============================================================
 const kaEnabled = !/^(0|false|off|no)$/i.test(String(process.env.KEEPALIVE || ''));
+// 保活状态(给控制台看):有没有武装、上次 ping 几点、结果如何。
+let keepaliveState = { armed: false, intervalMs: 0, window: '', target: '', pings: 0, lastPingAt: 0, lastStatus: 0, lastError: '' };
 if (!kaEnabled) {
   // 明确打一行日志：省得日后「以为关了其实没关」。
   console.log('[keepalive] 已按 KEEPALIVE=0 关闭 —— 按需唤醒(容器会睡,第一个访问者等冷启动)');
@@ -4566,9 +4581,10 @@ if (kaEnabled) {
       || (process.env.RENDER ? 'https://vvechat.onrender.com' : '')
       || ('http://127.0.0.1:' + (process.env.PORT || '3000'));
 
+    keepaliveState = { armed: true, intervalMs: kaInterval, window: kaWindow, target: kaSelf() + kaPath, pings: 0, lastPingAt: 0, lastStatus: 0, lastError: '' };
     const keepAlive = () => {
-      // 窗口外就不 ping —— 容器该睡就睡,额度才花得少。
-      if (!inKeepaliveWindow(kaWindow, new Date())) {
+      // 本周期内 24/7 常驻（额度够）；过了 12-31 才回到窗口(窗口外就不 ping,额度才花得少)。
+      if (!keepaliveActive(kaWindow, new Date())) {
         console.log('[keepalive] 窗口外(北京时间 ' + ((new Date().getUTCHours() + 8) % 24) + ' 点,窗口 ' + (kaWindow || '无') + '),跳过');
         return;
       }
@@ -4582,10 +4598,13 @@ if (kaEnabled) {
         headers: { 'User-Agent': 'vvechat-keepalive/1.0', 'Accept': 'application/json' },
       }, (r) => {
         r.resume();
+        keepaliveState.lastPingAt = Date.now();
+        keepaliveState.lastStatus = r.statusCode;
+        keepaliveState.pings++;
         console.log('[keepalive] ' + new Date().toISOString() + ' -> ' + r.statusCode + ' ' + u.href);
       });
-      req.on('timeout', () => { req.destroy(); console.error('[keepalive] timeout'); });
-      req.on('error', (e) => console.error('[keepalive] ' + e.message));
+      req.on('timeout', () => { req.destroy(); keepaliveState.lastError = 'timeout'; console.error('[keepalive] timeout'); });
+      req.on('error', (e) => { keepaliveState.lastError = e.message; console.error('[keepalive] ' + e.message); });
       req.end();
     };
 
@@ -4595,9 +4614,10 @@ if (kaEnabled) {
     // 这个窗口每天占几小时 → 每月烧多少实例小时(额度 750)
     let kaHours = 0;
     for (let i = 0; i < 24; i++) if (inKeepaliveWindow(kaWindow, new Date(Date.UTC(2026, 0, 1, i - 8, 0)))) kaHours++;
-    console.log('[keepalive] armed every ' + Math.round(kaInterval / 1000) + 's -> ' + kaSelf() + kaPath +
-      (kaWindow ? ' | 窗口 ' + kaWindow + '(北京时间)' : ' | 无窗口(等于 24/7 常驻,注意额度)'));
-    console.log('[keepalive] 额度预算: 每天 ' + kaHours + ' 小时 ≈ 每月 ' + (kaHours * 30) + ' 小时(额度 750)');
+    const kaFullDays = Math.max(0, Math.ceil((FULL_UNTIL_UTC - Date.now()) / 86400000));
+    console.log('[keepalive] armed every ' + Math.round(kaInterval / 1000) + 's -> ' + kaSelf() + kaPath);
+    console.log('[keepalive] 生效: 24/7 全天候,还剩 ' + kaFullDays + ' 天(到 2027-01-01 00:00 UTC / 北京 08:00 额度重置);之后回落到窗口 ' + (kaWindow || '无') + ' = 每天 ' + kaHours + ' 小时');
+    console.log('[keepalive] 额度预算: 本周期剩余 ' + (kaFullDays * 24) + ' 小时 ≈ 12 月单服务 24/7 全月 744 小时(额度 750) —— 别的服务必须保持休眠');
   } catch (e) {
     console.error('[keepalive] disabled (setup failed): ' + e.message);
   }

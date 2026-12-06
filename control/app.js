@@ -233,6 +233,21 @@
   }
 
   // ---------------- 部署信息 ----------------
+  // 保活状态一行 —— 「服务到底醒着没有」看这里,不用猜。
+  function keepaliveRow(ka) {
+    if (!ka) return '';
+    if (!ka.armed) {
+      return '<div class="kv-row"><span class="k">保活</span><span class="d warn">已关闭(KEEPALIVE=0)—— 容器会睡,第一个访问者等冷启动</span></div>';
+    }
+    const mins = Math.round((ka.intervalMs || 0) / 60000);
+    const last = ka.lastPingAt ? fmtTime(ka.lastPingAt) : '—';
+    const state = ka.lastStatus ? ('HTTP ' + ka.lastStatus) : (ka.lastError ? ('失败:' + ka.lastError) : '—');
+    const until = ka.fullUntil ? fmtTime(ka.fullUntil) : '—';
+    return '<div class="kv-row"><span class="k">保活</span><span class="d">每 ' + mins +
+      ' 分钟 ping 一次 · 已 ping ' + (ka.pings || 0) + ' 次 · 上次 ' + last + ' → ' + esc(state) +
+      ' · 24/7 到 ' + until + '</span></div>';
+  }
+
   function renderDeploy(d) {
     const box = $('#deploy');
     if (!box) return;
@@ -250,6 +265,7 @@
           <span class="d"><code>${esc(d.upload_dir)}</code> · ${d.upload_count || 0} 个</span></div>
         <div class="kv-row"><span class="k">运行</span>
           <span class="d">Node ${esc(d.node)} · 已运行 ${up}</span></div>
+        ${keepaliveRow(d.keepalive)}
         ${d.jwt_secret_is_default ? '<div class="kv-row"><span class="k">注意</span><span class="d warn">还没设 JWT_SECRET 环境变量 —— 在 Render 里加一个随机值更安全。</span></div>' : ''}
       `;
     } catch (e) {
