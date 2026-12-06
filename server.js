@@ -18,7 +18,7 @@ const Database = require('better-sqlite3');
 const { Server: SocketIOServer } = require('socket.io');
 const { createFirewall } = require('./firewall.js');
 const { realIp, realIpOf, validateChatInput, createChatRateLimiter, escapeHtml, CHAT_MAX_IMAGE } = require('./security-core.js');
-const { inKeepaliveWindow, keepaliveActive, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS } = require('./keepalive-window.js');
+const { inKeepaliveWindow, keepaliveActive, keepaliveEnabled, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS } = require('./keepalive-window.js');
 const crypto = require('crypto');
 const authCrypto = require('./auth-crypto.js');
 
@@ -4557,12 +4557,14 @@ process.on('unhandledRejection', (e) => console.error('[VVeChat] unhandledReject
 // NOTE: everything here is self-contained — no outer variables — so a
 // typo here can never take the whole process down at require() time.
 // ============================================================
-const kaEnabled = !/^(0|false|off|no)$/i.test(String(process.env.KEEPALIVE || ''));
+// 总闸：只有显式 off/disabled 才关（12-06 改：旧的 KEEPALIVE=0 语义会把
+// Render 上那个遗留值当成「关」，保活一直按死）。
+const kaEnabled = keepaliveEnabled(process.env.KEEPALIVE, process.env.KEEPALIVE_DISABLED);
 // 保活状态(给控制台看):有没有武装、上次 ping 几点、结果如何。
 let keepaliveState = { armed: false, intervalMs: 0, window: '', target: '', pings: 0, lastPingAt: 0, lastStatus: 0, lastError: '' };
 if (!kaEnabled) {
   // 明确打一行日志：省得日后「以为关了其实没关」。
-  console.log('[keepalive] 已按 KEEPALIVE=0 关闭 —— 按需唤醒(容器会睡,第一个访问者等冷启动)');
+  console.log('[keepalive] 已按 KEEPALIVE=' + (process.env.KEEPALIVE || 'off') + ' 关闭 —— 按需唤醒(容器会睡,第一个访问者等冷启动)');
 }
 if (kaEnabled) {
   try {

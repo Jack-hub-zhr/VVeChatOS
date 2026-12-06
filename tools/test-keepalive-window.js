@@ -12,7 +12,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const {
-  inKeepaliveWindow, keepaliveActive, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS,
+  inKeepaliveWindow, keepaliveActive, keepaliveEnabled, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS,
 } = require('../keepalive-window.js');
 
 let pass = 0, fail = 0;
@@ -94,9 +94,9 @@ step('server.js 用的是这套默认值（不是又抄了一份字面量）', (
   assert.ok(src.includes('KEEPALIVE_DEFAULTS.intervalMs'), 'server.js 没引用默认间隔');
   assert.ok(src.includes('KEEPALIVE_DEFAULTS.window'), 'server.js 没引用默认窗口');
 });
-step('总闸：显式 KEEPALIVE=0 才关（默认是武装的）', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.ok(/0\|false\|off\|no/.test(src), 'server.js 里找不到「显式关闭」的开关写法');
+step('总闸：默认武装（不设任何环境变量也开着）', () => {
+  assert.strictEqual(keepaliveEnabled(undefined), true);
+  assert.strictEqual(keepaliveEnabled(''), true);
 });
 
 console.log('\n[6] 2026-12-06 定的 24/7 全天候（只留 VVeChat）');
@@ -120,6 +120,28 @@ step('keepalive.js（sidecar）跟 server.js 用同一个判断函数', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'keepalive.js'), 'utf8');
   assert.ok(src.includes('keepaliveActive'), 'keepalive.js 还在用旧的 inKeepaliveWindow');
   assert.ok(src.includes('KEEPALIVE_DEFAULTS'), 'keepalive.js 没引用默认值');
+});
+
+console.log('\n[7] 2026-12-06 改的总闸语义（Render 上遗留 KEEPALIVE=0 把保活按死）');
+step('遗留的 KEEPALIVE=0 现在按「开」处理（不再把保活按死）', () => {
+  assert.strictEqual(keepaliveEnabled('0'), true);
+  assert.strictEqual(keepaliveEnabled('1'), true);
+  assert.strictEqual(keepaliveEnabled('false'), true);
+  assert.strictEqual(keepaliveEnabled(''), true);
+  assert.strictEqual(keepaliveEnabled(undefined), true);
+});
+step('只有显式 off/disabled 才关', () => {
+  assert.strictEqual(keepaliveEnabled('off'), false);
+  assert.strictEqual(keepaliveEnabled('OFF'), false);
+  assert.strictEqual(keepaliveEnabled('disabled'), false);
+  assert.strictEqual(keepaliveEnabled(' disable '), false);
+  assert.strictEqual(keepaliveEnabled('', '1'), false);
+  assert.strictEqual(keepaliveEnabled('', 'true'), false);
+  assert.strictEqual(keepaliveEnabled('', '0'), true, 'KEEPALIVE_DISABLED=0 不该关');
+});
+step('server.js 用的是 keepaliveEnabled（不是又抄了一份正则）', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.ok(src.includes('keepaliveEnabled(process.env.KEEPALIVE'), 'server.js 没引用 keepaliveEnabled');
 });
 
 console.log(`\n结果: ${pass} 通过, ${fail} 失败\n`);

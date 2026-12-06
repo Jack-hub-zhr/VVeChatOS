@@ -35,6 +35,18 @@ function inKeepaliveWindow(window, date) {
 // shortcut: 截止日写死在这儿；想再长时间保活就把 FULL_UNTIL_UTC 往后挪，并重算那笔账。
 const FULL_UNTIL_UTC = Date.UTC(2027, 0, 1, 0, 0);   // = 2027-01-01 00:00 UTC = 北京 2027-01-01 08:00（额度重置那一刻）
 
+// 保活总闸：只有显式写 off / disabled 才关。
+//   2026-12-06 改：旧版把 KEEPALIVE=0 当成「关」,而 Render 环境里那个 0 是
+//   12-01 为了省额度手动设的,后来默认值改成「默认武装」时忘了删 ——
+//   它把保活一直按死,这就是「保活程序启动失败」的真凶。
+//   现在 0 / 1 / false 这类值一律按「开」处理,免得一个遗留值永远压着保活。
+//   想彻底关:Render 环境变量设 KEEPALIVE=off(或 KEEPALIVE_DISABLED=1)。
+function keepaliveEnabled(envValue, disabledValue) {
+  if (/^(off|disabled|disable)$/i.test(String(envValue || '').trim())) return false;
+  if (/^(1|true|yes|on)$/i.test(String(disabledValue || '').trim())) return false;
+  return true;
+}
+
 // 实际要不要 ping：本周期末之前全程开，之后回到配置的窗口。
 function keepaliveActive(window, date) {
   if (!date) return true;
@@ -49,6 +61,7 @@ function keepaliveActive(window, date) {
 module.exports = {
   inKeepaliveWindow,
   keepaliveActive,
+  keepaliveEnabled,
   FULL_UNTIL_UTC,
   BEIJING_OFFSET_HOURS,
   KEEPALIVE_DEFAULTS: {
