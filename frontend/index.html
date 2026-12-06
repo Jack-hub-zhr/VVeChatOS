@@ -8,12 +8,22 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20261107ay" />
+  <link rel="stylesheet" href="style.css?v=20261107az" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
-  <link rel="stylesheet" href="glass.css?v=20261107ay" />
+  <link rel="stylesheet" href="glass.css?v=20261107az" />
   <!-- Apple HIG 层：材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20261107ay" />
-  <link rel="icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><text x='32' y='44' font-family='system-ui' font-size='40' font-weight='800' text-anchor='middle' fill='%234C6FFF'>V</text></svg>" />
+  <link rel="stylesheet" href="hig.css?v=20261107az" />
+  <!-- Favicon：M 气泡标识。
+       顺序有讲究 —— 浏览器按顺序取第一个认得的：
+         .ico   → IE / 旧 Edge / 部分 Windows 浏览器（多尺寸 16/32/48）
+         32x32  → Chrome / Firefox / Edge 标签页
+         16x16  → 标签页高分屏兜底
+         apple  → iOS Safari「添加到主屏幕」（必须不透明，否则被合成成黑底）
+       全部带 ?v= 版本号：静态资源是 immutable 长缓存，不带版本号换图标后浏览器拿不到新的。 -->
+  <link rel="icon" href="/assets/favicon.ico?v=20261107az" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png?v=20261107az" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png?v=20261107az" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png?v=20261107az" />
 </head>
 <body>
   <!-- The Qwen glow filter, defined once here so the ring can be inlined
@@ -144,7 +154,7 @@
             <span class="rail-me-name" id="side-name">—</span>
           </button>
           <span class="brand">
-            <img class="brand-logo" src="assets/vvechat-logo.png?v=20261107ay" alt="" aria-hidden="true" width="117" height="96" />
+            <img class="brand-logo" src="assets/vvechat-logo.png?v=20261107az" alt="" aria-hidden="true" width="117" height="96" />
             <span class="brand-name">VVeChat</span>
           </span>
         </div>
@@ -981,7 +991,7 @@
   <!-- Socket.io client is served by this same Express app at /socket.io/socket.io.js,
        so there is no third-party CDN to fail (or be blocked). -->
   <script src="/socket.io/socket.io.js"></script>
-  <script src="config.js?v=20261107ay"></script>
+  <script src="config.js?v=20261107az"></script>
   <!-- The 550C theme is ~60 KB. Only fetch it when it is actually on:
        localStorage says so right now, and app.js re-checks after login
        for the case where the account has it on but this browser does
@@ -999,7 +1009,7 @@
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20261107ay'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20261107az'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -1021,6 +1031,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20261107ay"></script>
+  <script src="app.js?v=20261107az"></script>
 </body>
 </html>
