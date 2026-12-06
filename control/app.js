@@ -239,7 +239,7 @@
     if (!ka.armed) {
       const why = ka.env ? ('环境变量 KEEPALIVE=' + esc(ka.env)) : '（代码默认应为武装）';
       return '<div class="kv-row"><span class="k">保活</span><span class="d warn">已关闭 —— '+ why +
-        '。在 Render 的 Environment 里删掉 KEEPALIVE 这一项（或改成 1）再重新部署,就能 24/7 常驻。</span></div>';
+        '。在 Render 的 Environment 里把 KEEPALIVE 设成 off（或加一项 KEEPALIVE_DISABLED=1）再重新部署,就能彻底关掉。</span></div>';
     }
     const mins = Math.round((ka.intervalMs || 0) / 60000);
     const last = ka.lastPingAt ? fmtTime(ka.lastPingAt) : '—';

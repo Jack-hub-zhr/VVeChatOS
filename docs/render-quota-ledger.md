@@ -62,7 +62,7 @@
 
 | 环境变量 | 作用 | 默认 |
 |---|---|---|
-| `KEEPALIVE` | 总闸。默认**开**；`0`/`false`/`off`/`no` 才关 | **开** |
+| `KEEPALIVE` | 总闸。默认**开**；只有 `off`/`disabled` 才关（`0`/`1`/`false` 一律按「开」处理） | **开** |
 | `KEEPALIVE_WINDOW` | 时段，如 `9-23`（北京时间）；跨零点写 `22-6`；`0-24`=一整天。**本周期内实际不生效**（见 `keepaliveActive`），周期末之后才用它回落 | `20-22`（2 小时 ≈ 60 小时/月） |
 | `KEEPALIVE_INTERVAL_MS` | ping 间隔，代码里**下限 10 分钟**（15 分钟会踩在 Render 空闲阈值上，容器照样睡） | 600000（10 分钟） |
 
@@ -112,12 +112,16 @@ true —— **24/7 全天候，不看窗口**；之后自动回落到 `KEEPALIVE
 | 2026-12-04 22:15（北京） | 未读（用户未提供） | 本地实测（不是线上）：默认窗口下日志打 `armed every 900s … 窗口 20-22` + `额度预算: 每天 2 小时 ≈ 每月 60 小时`，22 点整**跳过**（窗口外不 ping）；强制 `KEEPALIVE_WINDOW=0-24` 后 45 秒打出 `-> 200 http://127.0.0.1:3101/api/health` | **保活程序恢复**：默认武装 + 15 分钟 + 窗口 20-22（用户拍板：限 2 小时，别把 744 小时/月的额度烧穿）。窗口内真能 ping 通、窗口外真不 ping，机制两侧都验证过 |
 | 2026-12-04 22:32（北京） | 未读（用户未提供） | 部署后线上容器 `started_at`=22:32:10、`uptime_s`=30（新实例已跑新代码）；GitHub 那条 workflow 已置为 `disabled_manually`（cron 仍是 5 分钟一次的老窗口） | 线上此刻在窗口外 → 容器该睡就睡，额度不会被偷跑。**窗口内（20:00–22:00）保活确实在 ping 这件事，要等当天窗口内再验一次**（判据：静置 15–20 分钟不碰容器，`started_at` 不变） |
 | 2026-12-06 09:02（北京） | 未读（用户未提供） | 本地实测（新代码）：启动日志打 `[keepalive] 生效: 24/7 全天候,还剩 26 天(到 2027-01-01 00:00 UTC / 北京 08:00 额度重置);之后回落到窗口 20-22 = 每天 2 小时` + `额度预算: 本周期剩余 624 小时 ≈ 12 月单服务 24/7 全月 744 小时(额度 750) —— 别的服务必须保持休眠`；自检 15/15 全过 | **停掉另外两个服务的保活，VVeChat 独占 24/7**。查明额度吃紧的真正原因：`intelligent-lstm` 的 `keepalive.yml`（每 5 分钟打 hbd-intelligent-lstm.onrender.com）和 `naodong-shigongdui` 的 `forgecrew-judging-keepalive.yml`（每 5 分钟打 forgecrew-studio.onrender.com）一直在叫醒**别的服务**，而 750 小时是 **workspace 共享**的。两个 workflow 都已 `disabled_manually`。VVeChat 侧：服务端保活改 24/7（本周期内）+ 间隔 15→10 分钟（15 分钟卡在 Render 空闲阈值上会踩线睡掉），控制台「部署与数据」新增保活状态行。GitHub 上 VVeChat 那条 workflow 同步停用（GitHub 高频 schedule 不可靠，24/7 靠服务端内置保活即可；Agent 也改不了它的 cron —— PAT 无 workflow scope，Contents API 与 git tree API 双双被拒） |
+| 2026-12-06 09:40（北京） | 未读（用户未提供） | 部署后线上 `/api/control/deploy` 返回 `keepalive.armed=false`、`env="0"` —— **保活被 Render 上的遗留环境变量 `KEEPALIVE=0` 按死了**（12-01 为省额度手动设的，改默认值时忘了删）。这才是「保活程序启动失败、每次进网页都要等启动」的真凶，不是代码崩了。已把总闸语义改成「只有显式 `off`/`disabled` 才关」，18 项自检全过；重新部署后线上 `armed=true`、`target=https://vvechat.onrender.com/api/health`、第一次 ping `HTTP 200` | **遗留 `KEEPALIVE=0` 不再压死保活**。若以后要彻底关保活：在 Render 里设 `KEEPALIVE=off`（或 `KEEPALIVE_DISABLED=1`）。另两个服务停用后最后一批 schedule run 停在 12-05，确认不再被叫醒 |
 | 2026-12-05 17:39（北京） | 未读（用户未提供） | **用户已在网页把 workflow 改好并重新启用**：cron = `*/15 12-13`（北京 20:00–21:59），状态 `active`（API 核对过）。控制台后台的安全 agent 自检也已是 15 分钟（线上 `intervalMs`=900000）。Minimax 侧的定时任务已按用户要求删除 | 三条载体现在同一节奏：服务端保活 15 分钟 / 控制台安全 agent 15 分钟 / GitHub workflow 15 分钟，窗口统一在北京 20:00–22:00（≈60 小时/月）。下一个窗口 2026-12-05 20:00 开始，**窗口内是否真不睡仍需实测** |
 
 巡检要点：
 1. Billing 里 `Free instance hours` 超过 **60%** 就该削减保活（没有预警机制）。
 2. `curl -sI https://vvechat.onrender.com/ | grep x-render-routing` 出现 `suspend` 就是被挂起了。
 3. 服务挂起期间**不要 Delete**（不可逆，会丢环境变量/域名/Rewrite 配置），只 Suspend / Resume。
+3.1 **保活不生效时先查 `/api/control/deploy` 的 `keepalive.armed` 和 `keepalive.env`** ——
+   `env` 是 Render 环境变量原值。2026-12-06 就是被一个遗留的 `KEEPALIVE=0` 按死的，
+   代码日志当时也打着「已按 KEEPALIVE=0 关闭」，但没人看到。
 4. 判定「有没有保活在烧额度」不能只看 `uptime_s`：**先静置 15–20 分钟不碰容器**，
    再打一次 `/api/control/deploy` 看 `started_at`。
    - `started_at` 变了 → 期间容器睡过 → 按需唤醒在工作，额度安全；
