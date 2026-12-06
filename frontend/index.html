@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20261107av" />
+  <link rel="stylesheet" href="style.css?v=20261107aw" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
-  <link rel="stylesheet" href="glass.css?v=20261107av" />
+  <link rel="stylesheet" href="glass.css?v=20261107aw" />
   <!-- Apple HIG 层：材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20261107av" />
+  <link rel="stylesheet" href="hig.css?v=20261107aw" />
   <link rel="icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><text x='32' y='44' font-family='system-ui' font-size='40' font-weight='800' text-anchor='middle' fill='%234C6FFF'>V</text></svg>" />
 </head>
 <body>
@@ -144,7 +144,7 @@
             <span class="rail-me-name" id="side-name">—</span>
           </button>
           <span class="brand">
-            <img class="brand-logo" src="assets/vvechat-logo.png?v=20261107av" alt="" aria-hidden="true" width="117" height="96" />
+            <img class="brand-logo" src="assets/vvechat-logo.png?v=20261107aw" alt="" aria-hidden="true" width="117" height="96" />
             <span class="brand-name">VVeChat</span>
           </span>
         </div>
@@ -981,7 +981,7 @@
   <!-- Socket.io client is served by this same Express app at /socket.io/socket.io.js,
        so there is no third-party CDN to fail (or be blocked). -->
   <script src="/socket.io/socket.io.js"></script>
-  <script src="config.js?v=20261107av"></script>
+  <script src="config.js?v=20261107aw"></script>
   <!-- The 550C theme is ~60 KB. Only fetch it when it is actually on:
        localStorage says so right now, and app.js re-checks after login
        for the case where the account has it on but this browser does
@@ -999,7 +999,7 @@
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20261107av'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20261107aw'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -1021,6 +1021,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20261107av"></script>
+  <script src="app.js?v=20261107aw"></script>
 </body>
 </html>
