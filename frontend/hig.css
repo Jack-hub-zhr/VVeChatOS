@@ -235,6 +235,23 @@ body.dark .side-nav-item.active .side-nav-ic { color: #7ea6ff; }
 }
 @media (max-width: 520px) {
   .side-nav-label { font-size: 10px; }
+  /* 四个圆按钮 + 发送键把输入框挤到只剩一百多像素 —— 输入框自己
+     占一整行，按钮排第二行，拇指也点得着。 */
+  body .composer-row { flex-wrap: wrap; row-gap: 8px; }
+  body .chat-composer input[type="text"] { order: -1; flex: 1 0 100%; }
+  body .chat-composer .btn-primary { margin-left: auto; }
+}
+
+/* 手机上左栏整个收着 —— 左栏里的「编写文案」按钮点不到，
+   日常页顶栏补一个入口（桌面上藏起来，免得重复）。 */
+@media (max-width: 820px) {
+  body .moment-top-compose { display: inline-flex; }
+  /* 键盘弹出来的时候弹窗往上让位，别被键盘盖住（--kb = 键盘高度）。 */
+  body .modal { padding-bottom: calc(16px + var(--kb, 0px)); }
+  body .modal-card { max-height: calc(100dvh - var(--kb, 0px) - 32px); }
+  /* 发文案的弹窗：方形卡片在手机上把「添加图片」那一行挤没了 ——
+     手机上让卡片按内容长高。 */
+  body #modal-moment .modal-card { aspect-ratio: auto; }
 }
 
 /* 横屏手机：高度紧张，先给顶栏和标签栏让路 */

@@ -1862,10 +1862,9 @@
   // 好友归类：系统给的（Jack 的「用户」/共处的群）和用户自己写的标签。
   function convTag(c) {
     if (!c) return '';
-    // 官方群跟系统账号一样，落在「系统」组里。
-    // 普通群聊用户没另外设置过 —— 默认跟好友会话一起放在「用户」组，
-    // 不然它会变成一条没有标题的悬空项，掉在列表最底下。
-    if (c.type === 'group') return c.is_official ? '系统' : '用户';
+    // 群聊（新建的和 VVeChat 官方群）统一归到「会话」—— 不再拆成
+    // 「系统」「用户」两组，好友自己的标签分组不受影响。
+    if (c.type === 'group') return '';
     if (c.special) return '';
     const f = (state.friends || []).find(x => String(x.id) === String(c.id));
     return (f && f.tag) ? String(f.tag) : '';
@@ -1890,6 +1889,7 @@
       .map(f => Object.assign({ type: 'user', unread: 0, last_at: 0, last_message: '', is_new_friend: true }, f));
     // 同组的人要挨在一起 —— 排序乱了，列表里会出现「系统 / 用户 / 系统」三段标题。
     const groupOrder = (c) => {
+      if (c.type === 'group') return -1;  // 群聊排在最前，紧跟在「会话」标题下面
       if (c.special) return 1;            // 「我」跟着会话走，不另开一组
       const tag = convTag(c);
       return tag === '系统' ? 0 : tag ? 1 : 2;
@@ -4308,15 +4308,19 @@
       if (!post) return;
       setActiveMoment(Number(post.dataset.id));
     });
-    const compose = $('#btn-moment-compose');
-    if (compose) compose.addEventListener('click', () => {
+    const openCompose = () => {
       MOMENT.editingId = null;
       MOMENT.imgs = [];
       const t = $('#moment-text'); if (t) t.value = '';
       momentImagesChanged();
       openModal('modal-moment');
       setTimeout(() => $('#moment-text')?.focus(), 60);
-    });
+    };
+    const compose = $('#btn-moment-compose');
+    if (compose) compose.addEventListener('click', openCompose);
+    // 手机上的同一个入口（顶栏那个）。左栏在手机上收着，那个按钮看不到。
+    const composeM = $('#btn-moment-compose-m');
+    if (composeM) composeM.addEventListener('click', openCompose);
     const addImg = $('#btn-moment-add-img');
     if (addImg) addImg.addEventListener('click', () => { $('#moment-file')?.click(); });
     const file = $('#moment-file');
@@ -6259,6 +6263,21 @@
       if (!isTextField(document.activeElement)) $('.app-body')?.classList.remove('kb-open');
     }, 80);
   });
+
+  // 软键盘到底有多高：iOS 上布局视口不变，键盘会盖住弹窗和输入区。
+  // 把键盘高度记成 --kb，弹窗按它让位。Android Chrome 那边布局视口
+  // 本来就缩（interactive-widget=resizes-content），这个值是 0。
+  (function trackKeyboard() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const sync = () => {
+      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0)));
+      document.documentElement.style.setProperty('--kb', kb + 'px');
+    };
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+    sync();
+  })();
 
   // Close the phone drawer — used by the scrim and whenever the list
   // stops being the thing the user is looking at.

@@ -19,6 +19,7 @@ const { Server: SocketIOServer } = require('socket.io');
 const { createFirewall } = require('./firewall.js');
 const { realIp, realIpOf, validateChatInput, createChatRateLimiter, escapeHtml, CHAT_MAX_IMAGE } = require('./security-core.js');
 const { inKeepaliveWindow, keepaliveActive, keepaliveEnabled, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS } = require('./keepalive-window.js');
+const { makeSectionSplitter, THINK_HEAD, ANSWER_HEAD } = require('./reasoning-split.js');
 const crypto = require('crypto');
 const authCrypto = require('./auth-crypto.js');
 
@@ -2055,14 +2056,29 @@ function relayStream(res, upstreamBody, source, opts) {
     // and never wrote anything must not close the door on the sources
     // behind it. Closing it here is what made the client show
     // "没有收到回复" while the relay was still trying to recover.
+    const write = (obj) => {
+      try { res.write(JSON.stringify(obj) + '\n'); } catch (_) { finish('write_failed'); }
+    };
+
+    // 没有独立思考通道的源：模型自己写两段，我们拆开（见 reasoning-split.js）。
+    const splitter = o.splitSections ? makeSectionSplitter(
+      (think) => {
+        if (o.onReasoning) { try { o.onReasoning(think); } catch (_) {} }
+        write({ type: 'reasoning', text: think });
+      },
+      (ans) => {
+        if (o.onDelta) { try { o.onDelta(ans); } catch (_) {} }
+        write({ type: 'delta', text: ans });
+      }
+    ) : null;
+
     const finish = (err) => {
       if (done) return;
       done = true;
       if (firstTimer) { clearTimeout(firstTimer); firstTimer = null; }
+      // 流结束了 —— 没写 ### ANSWER 的残句也得给出去。
+      if (splitter) { try { splitter.flush(); } catch (_) {} }
       resolve(err ? { ok: false, error: err } : { ok: true, error: null });
-    };
-    const write = (obj) => {
-      try { res.write(JSON.stringify(obj) + '\n'); } catch (_) { finish('write_failed'); }
     };
 
     // Parse an SSE buffer into relay events.
@@ -2092,8 +2108,12 @@ function relayStream(res, upstreamBody, source, opts) {
         }
         if (d.content) {
           onFirstChunk();
-          if (o.onDelta) { try { o.onDelta(String(d.content)); } catch (_) {} }
-          write({ type: 'delta', text: String(d.content) });
+          if (splitter) {
+            splitter.push(String(d.content));
+          } else {
+            if (o.onDelta) { try { o.onDelta(String(d.content)); } catch (_) {} }
+            write({ type: 'delta', text: String(d.content) });
+          }
         }
       }
     };
@@ -2199,13 +2219,32 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
   // 用户用什么语言提问,就用什么语言回答 —— 别再一律中文了。
   const BASE_SYSTEM = msgIsZh
     ? '你是 Jacky Bot，VVeChat 里的 AI 助手。请用简体中文回答。' +
-      '面对复杂任务，先在内部把思路推演清楚（深度思考），再给出结论；' +
-      '步骤多时按点列清楚，别把推理过程原样倒给用户。' +
-      '回答要简洁、直接、有条理；不确定的地方要明说。'
+      '面对复杂任务，先把思路推演清楚（深度思考），再给出结论；' +
+      '步骤多时按点列清楚。回答要简洁、直接、有条理；不确定的地方要明说。'
     : 'You are Jacky Bot, the AI assistant in VVeChat. Answer in English. ' +
       'For complex tasks, work the problem out thoroughly first (deep thinking), then give the conclusion. ' +
-      'Lay out multi-step answers as clear points — do not dump your raw reasoning on the user. ' +
+      'Lay out multi-step answers as clear points. ' +
       'Be concise, direct and organized; say so when you are unsure.';
+  // 自带思考通道的源：推理单独走，别混进正文。
+  const REASONING_HIDDEN = msgIsZh
+    ? '推理过程留在内部，不要写进正文。'
+    : 'Keep the reasoning internal; do not put it in the answer.';
+  // 没有自带思考通道的源：让模型自己把推理写成一段，服务端再拆开
+  // （### THINKING 段 →「思考过程」卡片，### ANSWER 段 → 回答）。
+  // 思考档位决定这一段能写几句。
+  const THINK_RANGE = { low: [1, 2], medium: [2, 4], high: [4, 6] };
+  const thinkLoHi = THINK_RANGE[thinkLevel] || THINK_RANGE.medium;
+  const SPLIT_FORMAT = msgIsZh
+    ? '\n\n【输出格式】严格按下面输出：\n' +
+      '第一行写 ' + THINK_HEAD + '，然后用 ' + thinkLoHi[0] + '-' + thinkLoHi[1] + ' 句写清你的推理过程；\n' +
+      '第二行写 ' + ANSWER_HEAD + '，' +
+      (wantTitle ? '然后在下一行写这一行格式的标题：\n【标题:不超过12个字的标题】\n标题要概括这段对话的主题,不要引号,不要多余的话；\n' : '') +
+      '然后写给用户的最终答案。'
+    : '\n\n[Output format] Output exactly two sections:\n' +
+      'First a line ' + THINK_HEAD + ' with ' + thinkLoHi[0] + '-' + thinkLoHi[1] + ' sentences of your reasoning;\n' +
+      'then a line ' + ANSWER_HEAD + ', ' +
+      (wantTitle ? 'then a title line in the format [Title: a title of at most 12 words] on the next line;\n' : '') +
+      'then the final answer for the user.';
   // 第一轮对话:顺带起个名字。模型被要求把标题放在第一行,
   // 下面那道「门」会把它从正文里摘走,用户看不到。
   const TITLE_HINT = msgIsZh
@@ -2302,7 +2341,13 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
       } catch (_) {}
     }
 
-    const messages = [{ role: 'system', content: BASE_SYSTEM + (wantTitle ? TITLE_HINT : '') }];
+    // 这个源有没有自带思考通道？没有的话（thinking:'none'）就改用
+    // 「模型自己写两段、服务端拆开」的办法，思考过程照样能看见。
+    const splitSections = wantThink && entry.thinking === 'none';
+    const systemText = splitSections
+      ? BASE_SYSTEM + SPLIT_FORMAT
+      : BASE_SYSTEM + REASONING_HIDDEN + (wantTitle ? TITLE_HINT : '');
+    const messages = [{ role: 'system', content: systemText }];
     if (wantSearch && !nativeSearch) {
       try { messages[0].content += await getSearchCtx(); } catch (_) {}
     }
@@ -2370,6 +2415,7 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
           },
           abort: () => { try { ac.abort(); } catch (_) {} },
           firstTokenMs: UPSTREAM_FIRST_TOKEN_MS,
+          splitSections: splitSections,
           onDelta: (t) => {
             turnContent += String(t || '');
             if (String(t || '').trim()) gotContent = true;

@@ -3,16 +3,19 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <!-- 软键盘弹出来时把布局视口一起缩上去（Android Chrome）：
+       不然聊天输入框和发文案的弹窗会被键盘盖住。 -->
+  <meta name="interactive-widget" content="resizes-content" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20261107az" />
+  <link rel="stylesheet" href="style.css?v=20261107bb" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
   <link rel="stylesheet" href="glass.css?v=20261107az" />
   <!-- Apple HIG 层：材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20261107az" />
+  <link rel="stylesheet" href="hig.css?v=20261107bb" />
   <!-- Favicon：M 气泡标识。
        路径放根目录而不是 /assets/ —— Safari / 微信 / App WebView 会直接
        请求 /favicon.ico，放在 assets/ 下那个请求会 404，浏览器就沿用旧图标。
@@ -524,6 +527,14 @@
             <header class="moment-top">
               <button class="icon-btn" id="btn-moment-back" aria-label="back" data-i18n-aria="btn_back">‹</button>
               <div class="moment-top-title" data-i18n="moment_title">日常</div>
+              <!-- 手机上左栏整个收起来了，左栏里的「编写文案」按钮点不到 ——
+                   这里补一个入口。桌面上它藏起来，免得跟左栏那个重复。 -->
+              <button type="button" class="icon-btn moment-top-compose" id="btn-moment-compose-m"
+                title="编写文案" data-i18n-title="moment_side_write" data-i18n-aria="moment_side_write">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 3a2.83 2.83 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                </svg>
+              </button>
             </header>
             <div class="moment-cover" id="moment-cover">
               <img class="moment-cover-img hidden" id="moment-cover-img" alt="" />
@@ -1011,7 +1022,7 @@
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20261107az'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20261107bb'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -1033,6 +1044,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20261107az"></script>
+  <script src="app.js?v=20261107bb"></script>
 </body>
 </html>
