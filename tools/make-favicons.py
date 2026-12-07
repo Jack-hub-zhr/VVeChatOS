@@ -23,7 +23,11 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(os.path.dirname(HERE), 'frontend', 'assets')
+FRONTEND = os.path.join(os.path.dirname(HERE), 'frontend')
+OUT = os.path.join(FRONTEND, 'assets')
+# 根目录也放一份：Safari / 微信 / App WebView 会直接请求 /favicon.ico，
+# 只放 assets/ 下的话这个请求 404，浏览器就沿用缓存里的旧图标。
+ROOT_OUT = FRONTEND
 DEFAULT_SRC = ('/workspace/.mavis/tool-results/458477085836412/'
                '4d385b4834d3c8102d1d068a-a41c2ac372a4750ff6a1fc7e3893c6af5a529c1736de354a4e3de8b30baac8a8.png')
 
@@ -99,6 +103,12 @@ fit(logo, 180, 0.08, (255, 255, 255, 255)).save(
 
 write_ico(os.path.join(OUT, 'favicon.ico'),
           [(s, fit(logo, s, pad)) for s, pad in ((16, 0.02), (32, 0.04), (48, 0.05))])
+
+# 根目录副本：/favicon.ico、/favicon-32x32.png 等直接可取
+import shutil
+for f in ('favicon.ico', 'favicon-16x16.png', 'favicon-32x32.png',
+          'favicon-48x48.png', 'apple-touch-icon.png'):
+    shutil.copyfile(os.path.join(OUT, f), os.path.join(ROOT_OUT, f))
 
 for f in sorted(os.listdir(OUT)):
     if f.startswith(('favicon', 'apple-touch')):
