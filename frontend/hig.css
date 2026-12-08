@@ -264,6 +264,21 @@ body.dark .side-nav-item.active .side-nav-ic { color: #7ea6ff; }
   body .guide-dots { margin: 8px 0; }
 }
 
+/* 横屏手机（高度不到 430px）再压一档：
+   上面的 560px 档压完还是会差个三四十像素，最后一条要点被切一半。
+   这里把卡片内边距、图标、清单行距一起收掉，让内容默认就装得下。 */
+@media (max-height: 430px) {
+  body #modal-guide .guide-card { padding: 12px 18px 10px; max-height: calc(100dvh - 16px); }
+  body .guide-badge { width: 32px; height: 32px; border-radius: 10px; margin-bottom: 5px; }
+  body .guide-badge svg { width: 17px; height: 17px; }
+  body .guide-title { font-size: 15.5px; margin-bottom: 3px; }
+  body .guide-text { font-size: 12.5px; line-height: 1.5; margin-bottom: 6px; }
+  body .guide-list { gap: 4px; }
+  body .guide-list li { font-size: 12.5px; line-height: 1.45; padding-left: 17px; }
+  body .guide-list li::before { top: 6px; width: 6px; height: 6px; }
+  body .guide-dots { margin: 5px 0; }
+}
+
 /* 横屏手机：高度紧张，先给顶栏和标签栏让路 */
 @media (max-height: 480px) and (orientation: landscape) {
   body .topbar { height: 44px; }

@@ -11,11 +11,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20261107bc" />
+  <link rel="stylesheet" href="style.css?v=20261107bd" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
   <link rel="stylesheet" href="glass.css?v=20261107az" />
   <!-- Apple HIG 层：材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20261107bc" />
+  <link rel="stylesheet" href="hig.css?v=20261107bd" />
   <!-- Favicon：M 气泡标识。
        路径放根目录而不是 /assets/ —— Safari / 微信 / App WebView 会直接
        请求 /favicon.ico，放在 assets/ 下那个请求会 404，浏览器就沿用旧图标。
@@ -1041,7 +1041,7 @@
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20261107bc'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20261107bd'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -1063,6 +1063,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20261107bc"></script>
+  <script src="app.js?v=20261107bd"></script>
 </body>
 </html>

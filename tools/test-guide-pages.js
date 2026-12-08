@@ -164,6 +164,33 @@ async function main() {
       await ev("(function(){const g=document.querySelector('#modal-guide'); if(g) g.classList.add('hidden'); return 1})()");
     });
 
+    await step('横屏矮屏（844×390）每一屏都不裁字', async () => {
+      await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true });
+      await sleep(700);
+      for (const p of PAGES) {
+        await clearKeys();
+        await ev("(function(){const b=document.querySelector('.side-nav-item[data-pane=\"" + p.pane + "\"]'); if(b) b.click(); return 1})()");
+        await sleep(1400);
+        const first = await ev(PROBE);
+        assert.ok(first.open, '「' + p.name + '」在横屏下没弹说明');
+        const total = first.dots;
+        for (let i = 0; i < total; i++) {
+          // 滚到底之后，最后一条要点必须完整可见 —— 这就是「被裁掉」那个毛病。
+          const fit = await ev("(function(){const b=document.querySelector('#guide-body'); const m=document.querySelector('#modal-guide'); const card=m.querySelector('.guide-card'); const r=card.getBoundingClientRect(); const last=b.querySelector('li:last-child'); const lr=last?last.getBoundingClientRect():null; const br=b.getBoundingClientRect(); return {over:Math.round(r.bottom)-window.innerHeight, top:Math.round(r.top), needScroll:b.scrollHeight-b.clientHeight, lastVisible: lr? (lr.bottom<=br.bottom+1 && lr.top>=br.top-1):true};})()");
+          assert.ok(fit.top >= 0, '「' + p.name + '」第' + (i + 1) + '屏卡片顶部出屏');
+          assert.ok(fit.over <= 1, '「' + p.name + '」第' + (i + 1) + '屏卡片超出屏幕 ' + fit.over + 'px');
+          // 横屏空间就这么点 —— 内容必须一次全装下，不然默认视图里最后一条就是被切一半的
+          assert.ok(fit.needScroll <= 1, '「' + p.name + '」第' + (i + 1) + '屏内容要滚 ' + fit.needScroll + 'px 才看得全（默认视图会被切）');
+          assert.ok(fit.lastVisible, '「' + p.name + '」第' + (i + 1) + '屏最后一条被裁掉');
+          await ev("(function(){const b=document.querySelector('#guide-next'); if(b) b.click(); return 1})()");
+          await sleep(220);
+        }
+      }
+      await shot('99-landscape');
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await sleep(500);
+    });
+
     close();
   } finally {
     proc.kill();
