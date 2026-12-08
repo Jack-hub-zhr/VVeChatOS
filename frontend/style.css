@@ -4048,12 +4048,12 @@ body.dark .ai-welcome-title { color: var(--ink); }
   -webkit-backdrop-filter: blur(var(--blur-l2)) saturate(180%);
 }
 .ai-think-head { display: flex; align-items: center; gap: 8px; }
-.ai-think-title { font-size: 12px; font-weight: 700; color: var(--muted); }
+.ai-think-title { font-size: 12px; font-weight: 700; color: var(--ink-2); }
 .ai-think-body {
   margin-top: 6px;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--muted);
+  color: var(--ink-2);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 220px;

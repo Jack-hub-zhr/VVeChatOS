@@ -100,6 +100,17 @@ async function main() {
       assert.equal(think.px, composer.px, '\u601d\u8003\u5361\u7247 ' + think.raw + ' \u2192 \u5e94\u8be5 ' + composer.raw);
     });
 
+    const INK2 = "(function(){const d=document.createElement('div'); d.style.color='var(--ink-2)'; document.body.appendChild(d); const c=getComputedStyle(d).color; d.remove(); return c;})()";
+    const ink2 = await ev(INK2);
+    const titleColor = await ev("(function(){const e=document.querySelector('.ai-think-title'); return e? getComputedStyle(e).color : null;})()");
+    const bodyColor = await ev("(function(){const e=document.querySelector('.ai-think-body'); return e? getComputedStyle(e).color : null;})()");
+
+    await step('\u601d\u8003\u8fc7\u7a0b\u7684\u5b57\u6df1\u4e00\u70b9\uff08\u4e0d\u662f\u6d45\u7070\u7684 --muted\uff09', async () => {
+      assert.ok(ink2, '\u91cf\u4e0d\u5230 --ink-2');
+      assert.equal(titleColor, ink2, '\u601d\u8003\u6807\u9898\u989c\u8272 ' + titleColor + ' \u2192 \u5e94\u8be5 ' + ink2);
+      assert.equal(bodyColor, ink2, '\u601d\u8003\u6b63\u6587\u989c\u8272 ' + bodyColor + ' \u2192 \u5e94\u8be5 ' + ink2);
+    });
+
     close();
   } finally {
     proc.kill();
