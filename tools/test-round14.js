@@ -90,6 +90,8 @@ const rnd = () => Math.random().toString(36).slice(2, 8);
   ok('登录态注入成功', String(inj).startsWith('ok'), String(inj));
   await send('Page.navigate', { url: BASE + '/' });
   await sleep(7000);
+  // 登录后第一次会弹「聊天」这一页的说明清单 —— 先关掉，别挡着后面的检查。
+  await ev(`(()=>{const g=document.querySelector('#modal-guide'); if(g) g.classList.add('hidden'); return 1})()`);
 
   // ---------- ② 群聊默认归入 Chats（用户组） ----------
   const convs = await api('GET', '/api/conversations', undefined, a.token);
@@ -130,23 +132,23 @@ const rnd = () => Math.random().toString(36).slice(2, 8);
   // ---------- ⑭ 首次进「日常」弹出强制清单 ----------
   await ev(`document.querySelector('.side-nav-item[data-pane="moment"]').click()`);
   await sleep(2500);
-  ok('第一次进日常弹使用清单', await ev(`!document.querySelector('#modal-moment-guide').classList.contains('hidden')`));
-  ok('清单有文字+图', await ev(`!!document.querySelector('#moment-guide-body .guide-svg') && !!document.querySelector('.moment-guide-title').textContent.trim()`));
-  ok('清单没有关闭按钮', await ev(`!document.querySelector('#modal-moment-guide [data-close]')`));
+  ok('第一次进日常弹使用清单', await ev(`!document.querySelector('#modal-guide').classList.contains('hidden')`));
+  ok('清单有图标+文字+要点', await ev(`!!document.querySelector('#guide-body .guide-badge svg') && !!document.querySelector('.guide-title').textContent.trim() && document.querySelectorAll('#guide-body .guide-list li').length > 0`));
+  ok('清单没有关闭按钮', await ev(`!document.querySelector('#modal-guide [data-close]')`));
   await shot('03-moment-guide');
   // ESC 关不掉
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await sleep(600);
-  ok('ESC 关不掉清单', await ev(`!document.querySelector('#modal-moment-guide').classList.contains('hidden')`));
+  ok('ESC 关不掉清单', await ev(`!document.querySelector('#modal-guide').classList.contains('hidden')`));
   // 点到底才能走
-  for (let i = 0; i < 5; i++) { await ev(`document.querySelector('#moment-guide-next').click()`); await sleep(350); }
-  ok('看完之后清单关闭', await ev(`document.querySelector('#modal-moment-guide').classList.contains('hidden')`));
+  for (let i = 0; i < 8; i++) { await ev(`document.querySelector('#guide-next').click()`); await sleep(320); }
+  ok('看完之后清单关闭', await ev(`document.querySelector('#modal-guide').classList.contains('hidden')`));
   const seen = await ev(`localStorage.getItem('vve:moment-guide-done')`);
   ok('看完之后记住了', seen === '1');
   // 再进一次不再弹
   await ev(`document.querySelector('#btn-moment-back').click()`); await sleep(600);
   await ev(`document.querySelector('.side-nav-item[data-pane="moment"]').click()`); await sleep(2000);
-  ok('第二次进日常不再弹清单', await ev(`document.querySelector('#modal-moment-guide').classList.contains('hidden')`));
+  ok('第二次进日常不再弹清单', await ev(`document.querySelector('#modal-guide').classList.contains('hidden')`));
 
   // ---------- ⑬ 最后一条能被检测到 ----------
   const postCount = await ev(`document.querySelectorAll('#moment-feed .moment-post').length`);

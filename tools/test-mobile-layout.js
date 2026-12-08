@@ -91,6 +91,8 @@ async function main() {
     await sleep(700);
     await ev("(function(){const s=(q,v)=>{const e=document.querySelector(q); if(e){e.value=v; e.dispatchEvent(new Event('input',{bubbles:true}));}}; s('#auth-username','" + USER + "'); s('#auth-password','" + PASS + "'); document.querySelector('#auth-submit').click(); return 1})()");
     await sleep(3500);
+    // 说明清单别挡着后面的测量：五个页面全标成「看过」，弹窗也关掉。
+    await ev("(function(){try{['vve:guide-chats','vve:guide-ai','vve:moment-guide-done','vve:guide-discover','vve:guide-more'].forEach(function(k){localStorage.setItem(k,'1')});}catch(e){} var g=document.querySelector('#modal-guide'); if(g) g.classList.add('hidden'); return 1})()");
     const st = await ev("(function(){return {cls: document.body.className};})()");
     assert.ok(/app-active/.test(st.cls), '没进主界面：' + JSON.stringify(st));
 
@@ -136,12 +138,6 @@ async function main() {
     // ---- ③ 手机上能「编写文案」 ----
     await ev("(function(){const b=document.querySelector('.side-nav-item[data-pane=\"moment\"]'); if(b) b.click(); return 1})()");
     await sleep(1500);
-    for (let i = 0; i < 8; i++) {
-      const vis = await ev("(function(){const m=document.querySelector('#modal-moment-guide'); return !!(m && !m.classList.contains('hidden'))})()");
-      if (!vis) break;
-      await ev("(function(){const b=document.querySelector('#moment-guide-next'); if(b) b.click(); return 1})()");
-      await sleep(600);
-    }
     const composeBtn = await ev("(function(){const e=document.querySelector('#btn-moment-compose-m'); if(!e) return null; const r=e.getBoundingClientRect(); const s=getComputedStyle(e); return {w:Math.round(r.width),h:Math.round(r.height),display:s.display,vis:s.visibility};})()");
 
     await step('日常页顶栏有能点的「编写文案」入口', () => {

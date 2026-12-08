@@ -2036,44 +2036,66 @@ body.dark .msg-action-bar {
 }
 
 /* ============================================================
-   日常使用清单（第一次进「日常」时强制看完）
+   各页面第一次打开时的说明清单（聊天 / AI / 日常 / 发现 / 设置）
    ============================================================ */
-#modal-moment-guide {
+#modal-guide {
   /* 没有 .modal-mask —— 点了外面也不能退出，必须看完。 */
   background: rgba(10, 16, 26, 0.58);
   backdrop-filter: blur(8px) saturate(140%);
   -webkit-backdrop-filter: blur(8px) saturate(140%);
 }
-#modal-moment-guide .moment-guide-card {
+#modal-guide .guide-card {
   width: min(460px, 100%);
   max-width: 460px;
-  padding: 26px 24px 18px;
+  padding: 24px 22px 16px;
   text-align: center;
-  /* 清单是必读的东西 —— 卡片得够实,不然底下的动态会透上来干扰阅读。 */
+  /* 清单是必读的东西 —— 卡片得够实,不然底下的页面会透上来干扰阅读。 */
   aspect-ratio: auto;
-  background: rgba(255, 255, 255, 0.92);
+  /* 永远比屏幕矮一截 —— 内容多了在卡片里滚，不裁字。 */
+  max-height: calc(100dvh - 28px);
+  background: rgba(255, 255, 255, 0.94);
 }
-body.dark #modal-moment-guide .moment-guide-card { background: rgba(24, 30, 40, 0.94); }
-.moment-guide-body { min-height: 210px; }
-.guide-svg {
-  width: 100%;
-  max-width: 250px;
-  height: 130px;
-  margin: 0 auto 14px;
+body.dark #modal-guide .guide-card { background: rgba(24, 30, 40, 0.94); }
+.guide-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;              /* 文字太多就在里面滚，别裁掉 */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.guide-badge {
+  width: 54px; height: 54px;
+  margin: 0 auto 12px;
+  border-radius: 16px;
+  display: flex; align-items: center; justify-content: center;
   color: var(--accent);
-  display: block;
+  background: var(--accent-soft);
+  border: 1px solid var(--glass-border-soft);
 }
-.moment-guide-title { font-size: 19px; font-weight: 700; color: var(--ink); margin: 0 0 8px; }
-.moment-guide-text { font-size: 14px; line-height: 1.7; color: var(--muted); margin: 0 0 6px; }
-.moment-guide-dots { display: flex; gap: 6px; justify-content: center; margin: 4px 0 14px; }
-.moment-guide-dot {
+.guide-badge svg { width: 27px; height: 27px; }
+.guide-title { font-size: 19px; font-weight: 700; color: var(--ink); margin: 0 0 8px; }
+.guide-text { font-size: 14px; line-height: 1.7; color: var(--muted); margin: 0 0 12px; }
+.guide-list { list-style: none; margin: 0; padding: 0; text-align: left; display: grid; gap: 7px; }
+.guide-list li {
+  position: relative;
+  padding-left: 20px;
+  font-size: 13.5px; line-height: 1.55; color: var(--ink-2);
+}
+.guide-list li::before {
+  content: '';
+  position: absolute; left: 4px; top: 8px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent); opacity: .5;
+}
+.guide-dots { display: flex; gap: 6px; justify-content: center; margin: 14px 0 12px; flex: 0 0 auto; }
+.guide-dot {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--glass-border-strong, rgba(0, 0, 0, 0.14));
   transition: background 0.2s, transform 0.2s;
 }
-.moment-guide-dot.on { background: var(--accent); transform: scale(1.25); }
-.moment-guide-actions { justify-content: space-between; align-items: center; }
-.moment-guide-step { font-size: 12px; color: var(--muted-2); }
+.guide-dot.on { background: var(--accent); transform: scale(1.25); }
+.guide-actions { justify-content: space-between; align-items: center; flex: 0 0 auto; }
+.guide-step { font-size: 12px; color: var(--muted-2); }
 
 /* ============================================================
    LANGUAGE PICKER (the page before login / register)

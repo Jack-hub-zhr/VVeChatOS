@@ -254,6 +254,16 @@ body.dark .side-nav-item.active .side-nav-ic { color: #7ea6ff; }
   body #modal-moment .modal-card { aspect-ratio: auto; }
 }
 
+/* 说明清单在矮屏幕上（横屏手机）要更紧凑：图标缩小、标题压一压，
+   免得卡片比屏幕还高、把字裁掉。 */
+@media (max-height: 560px) {
+  body .guide-badge { width: 42px; height: 42px; border-radius: 13px; margin-bottom: 8px; }
+  body .guide-badge svg { width: 21px; height: 21px; }
+  body .guide-title { font-size: 17px; margin-bottom: 6px; }
+  body .guide-text { font-size: 13px; margin-bottom: 8px; }
+  body .guide-dots { margin: 8px 0; }
+}
+
 /* 横屏手机：高度紧张，先给顶栏和标签栏让路 */
 @media (max-height: 480px) and (orientation: landscape) {
   body .topbar { height: 44px; }

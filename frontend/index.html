@@ -11,11 +11,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20261107bb" />
+  <link rel="stylesheet" href="style.css?v=20261107bc" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
   <link rel="stylesheet" href="glass.css?v=20261107az" />
   <!-- Apple HIG 层：材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20261107bb" />
+  <link rel="stylesheet" href="hig.css?v=20261107bc" />
   <!-- Favicon：M 气泡标识。
        路径放根目录而不是 /assets/ —— Safari / 微信 / App WebView 会直接
        请求 /favicon.ico，放在 assets/ 下那个请求会 404，浏览器就沿用旧图标。
@@ -107,14 +107,15 @@
     </section>
   </main>
 
-  <!-- 日常使用清单：第一次进「日常」时强制看完，没有关闭按钮 -->
-  <div class="modal hidden" id="modal-moment-guide" role="dialog" aria-modal="true">
-    <div class="modal-card moment-guide-card">
-      <div class="moment-guide-body" id="moment-guide-body"></div>
-      <div class="moment-guide-dots" id="moment-guide-dots"></div>
-      <div class="modal-actions moment-guide-actions">
-        <span class="moment-guide-step" id="moment-guide-step"></span>
-        <button type="button" class="btn btn-primary" id="moment-guide-next"></button>
+  <!-- 各页面第一次打开时的说明清单：聊天 / AI / 日常 / 发现 / 设置。
+       没有关闭按钮、没有遮罩退出 —— 只能一页页看完，看完一次就记住。 -->
+  <div class="modal hidden" id="modal-guide" role="dialog" aria-modal="true">
+    <div class="modal-card guide-card">
+      <div class="guide-body" id="guide-body"></div>
+      <div class="guide-dots" id="guide-dots"></div>
+      <div class="modal-actions guide-actions">
+        <span class="guide-step" id="guide-step"></span>
+        <button type="button" class="btn btn-primary" id="guide-next"></button>
       </div>
     </div>
   </div>
@@ -514,6 +515,24 @@
                 <span class="more-row-main">
                   <span class="more-row-title" data-i18n="pref_about_desc">VVeChat OS</span>
                   <span class="more-row-desc" data-i18n="pref_about_credit">550C 主题移植自 yannicksong0106/dsh-550c-boot（MIT）</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="side-section">
+              <span class="side-section-title" data-i18n="pref_guide">功能说明</span>
+            </div>
+            <div class="more-list">
+              <div class="more-row pref-guide-row" id="pref-guide-row" role="button" tabindex="0">
+                <span class="more-row-main">
+                  <span class="more-row-title" data-i18n="pref_guide_title">重看一遍各页说明</span>
+                  <span class="more-row-desc" data-i18n="pref_guide_desc">清掉「看过」的记录，重新弹出五个页面的使用说明</span>
+                </span>
+                <span class="more-row-trailing">
+                  <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                  </svg>
                 </span>
               </div>
             </div>
@@ -1022,7 +1041,7 @@
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20261107bb'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20261107bc'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -1044,6 +1063,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20261107bb"></script>
+  <script src="app.js?v=20261107bc"></script>
 </body>
 </html>

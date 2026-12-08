@@ -93,7 +93,7 @@ async function main() {
       const src = fs.readFileSync(path.join(ROOT, 'frontend/app.js'), 'utf8');
       const setLang = src.slice(src.indexOf('function setLang('), src.indexOf('function setLang(') + 2000);
       assert.ok(setLang.includes('renderApGrid();'), 'setLang 没重画头像格子');
-      assert.ok(setLang.includes('renderMomentGuide();'), 'setLang 没重画日常引导');
+      assert.ok(setLang.includes('renderGuide();'), 'setLang 没重画各页说明');
       assert.ok(setLang.includes('renderMoments();'), 'setLang 没重画动态流');
     });
 

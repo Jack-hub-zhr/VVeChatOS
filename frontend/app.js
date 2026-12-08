@@ -266,6 +266,9 @@
       cg_create: '创建',
       pref_discover: '发现',
       pref_discover_desc: '看看别人建的群聊，申请加入就能一起聊',
+      pref_guide: '功能说明',
+      pref_guide_title: '重看一遍各页说明',
+      pref_guide_desc: '清掉「看过」的记录，重新弹出五个页面的使用说明',
       nav_personal: '设置',
       pref_look: '外观',
       pref_550c: '550C 启动动画主题',
@@ -731,6 +734,9 @@
       cg_create: 'Create',
       pref_discover: 'Discover',
       pref_discover_desc: 'See the groups other people made and apply to join',
+      pref_guide: 'Guides',
+      pref_guide_title: 'Replay the page guides',
+      pref_guide_desc: 'Forget the guides you have seen and show all five again',
       nav_personal: 'Settings',
       pref_look: 'Look & feel',
       pref_550c: '550C boot animation',
@@ -1008,7 +1014,7 @@
     // 已经打开的浮层不会自己重画 —— 切语言时手动刷一次，
     // 否则头像选择器、日常引导和动态流会停在旧语言。
     renderApGrid();
-    renderMomentGuide();
+    renderGuide();
     renderMoments();
     // 搜索结果里的按钮是 innerHTML 拼的，切语言时重跑一次搜索。
     const pin = $('#plus-search-input');
@@ -4034,103 +4040,261 @@
     }
     loadMoments();
     loadCover();
-    // 第一次进来先看一遍使用清单 —— 看完了才让走。
-    maybeShowMomentGuide();
   }
   // ============================================================
-  // 日常使用清单 —— 第一次进「日常」时强制看完
+  // 各页面第一次打开时的说明清单
   // ------------------------------------------------------------
-  // 没有关闭按钮、没有遮罩点击退出、ESC 也不认 —— 只能一页页看完。
-  // 看完过一次就记住（localStorage），以后不再打扰。
-  const MOMENT_GUIDE_KEY = 'vve:moment-guide-done';
-  const MOMENT_GUIDE = [
-    {
-      zh: { title: '这里叫「日常」', body: '像朋友圈一样，写点什么、配上图，就发出去了。发完就在这下面的一条条列表里。' },
-      en: { title: 'This is "Moments"', body: 'Like a social feed: write something, add a photo, and post it. Everything you post shows up in the list below.' },
-      art: '<svg viewBox="0 0 220 130" class="guide-svg" aria-hidden="true">' +
-        '<rect x="26" y="12" width="168" height="106" rx="14" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2"/>' +
-        '<circle cx="48" cy="36" r="12" fill="currentColor" fill-opacity=".28"/>' +
-        '<rect x="70" y="30" width="100" height="9" rx="4.5" fill="currentColor" fill-opacity=".5"/>' +
-        '<rect x="70" y="45" width="62" height="7" rx="3.5" fill="currentColor" fill-opacity=".28"/>' +
-        '<rect x="40" y="66" width="62" height="38" rx="8" fill="currentColor" fill-opacity=".2"/>' +
-        '<rect x="112" y="66" width="62" height="38" rx="8" fill="currentColor" fill-opacity=".2"/>' +
-        '<circle cx="172" cy="106" r="15" fill="currentColor" fill-opacity=".55"/>' +
-        '<path d="M166 106h12M172 100v12" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>'
-    },
-    {
-      zh: { title: '挑一张封面', body: '点右上角「换个封面」，六张官方配色随你选；也可以传自己的照片，横图会自动裁成 16:9。' },
-      en: { title: 'Pick a cover', body: 'Tap "Change cover" at the top right — six official colours, or upload your own photo (landscape shots are cropped to 16:9).' },
-      art: '<svg viewBox="0 0 220 130" class="guide-svg" aria-hidden="true">' +
-        '<rect x="20" y="24" width="180" height="72" rx="12" fill="currentColor" fill-opacity=".2" stroke="currentColor" stroke-opacity=".32" stroke-width="2"/>' +
-        '<path d="M44 82l24-26 18 20 16-16 30 22z" fill="currentColor" fill-opacity=".45"/>' +
-        '<circle cx="168" cy="46" r="8" fill="currentColor" fill-opacity=".55"/>' +
-        '<rect x="86" y="104" width="48" height="12" rx="6" fill="currentColor" fill-opacity=".3"/></svg>'
-    },
-    {
-      zh: { title: '中间那栏会跟着你走', body: '上下滑动，右边这栏会显示你划到那条的详情。点任意一条也行 —— 跟滑动一样。' },
-      en: { title: 'The side panel follows you', body: 'Scroll and the panel on the right shows whichever post you are on. Clicking any post does the same thing.' },
-      art: '<svg viewBox="0 0 220 130" class="guide-svg" aria-hidden="true">' +
-        '<rect x="20" y="16" width="92" height="98" rx="12" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-width="2"/>' +
-        '<rect x="32" y="30" width="68" height="16" rx="6" fill="currentColor" fill-opacity=".18"/>' +
-        '<rect x="32" y="56" width="68" height="16" rx="6" fill="currentColor" fill-opacity=".45"/>' +
-        '<rect x="32" y="82" width="68" height="16" rx="6" fill="currentColor" fill-opacity=".18"/>' +
-        '<rect x="128" y="16" width="72" height="98" rx="12" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-opacity=".3" stroke-width="2"/>' +
-        '<circle cx="164" cy="44" r="11" fill="currentColor" fill-opacity=".45"/>' +
-        '<rect x="140" y="66" width="48" height="7" rx="3.5" fill="currentColor" fill-opacity=".38"/>' +
-        '<rect x="140" y="80" width="34" height="7" rx="3.5" fill="currentColor" fill-opacity=".24"/></svg>'
-    },
-    {
-      zh: { title: '点赞和评论', body: '点小心心是点赞，点气泡是评论。别人给你点赞或评论，也会出现在这栏里。' },
-      en: { title: 'Likes and comments', body: 'Tap the heart to like, the bubble to comment. Likes and comments you receive show up in the side panel too.' },
-      art: '<svg viewBox="0 0 220 130" class="guide-svg" aria-hidden="true">' +
-        '<path d="M110 96S62 70 62 47a20 20 0 0 1 37-11 20 20 0 0 1 37 11c0 23-26 49-26 49z" fill="currentColor" fill-opacity=".42"/>' +
-        '<path d="M64 40h-10a7 7 0 0 0-7 7v16a7 7 0 0 0 7 7h10z" fill="currentColor" fill-opacity=".3"/>' +
-        '<path d="M64 40h-10a7 7 0 0 0-7 7v16a7 7 0 0 0 7 7h10z" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="2"/>' +
-        '<path d="M170 42h24a7 7 0 0 1 7 7v18a7 7 0 0 1-7 7h-24z" fill="currentColor" fill-opacity=".3"/>' +
-        '<path d="M170 42h24a7 7 0 0 1 7 7v18a7 7 0 0 1-7 7h-24z" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="2"/>' +
-        '<circle cx="178" cy="58" r="2.4" fill="currentColor" fill-opacity=".55"/>' +
-        '<circle cx="187" cy="58" r="2.4" fill="currentColor" fill-opacity=".55"/>' +
-        '<circle cx="196" cy="58" r="2.4" fill="currentColor" fill-opacity=".55"/></svg>'
-    }
-  ];
+  // 聊天 / AI / 日常 / 发现 / 设置 —— 每个页面第一次打开都弹一次，
+  // 把这一页的按钮和功能挨个讲一遍。没有关闭按钮、没有遮罩退出、
+  // ESC 也不认 —— 只能一页页看完。看完过一次就记住（localStorage），
+  // 以后不再打扰。
+  // ============================================================
+  const GUIDE_KEYS = {
+    chats: 'vve:guide-chats',
+    ai: 'vve:guide-ai',
+    moment: 'vve:moment-guide-done',
+    discover: 'vve:guide-discover',
+    more: 'vve:guide-more'
+  };
+  // 图标全是 24×24 的线稿，取的是界面里按钮本来的那套画法。
+  const GUIDE_ICONS = {
+    chat: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>',
+    sparkle: '<path d="M12 3l1.7 4.8 4.8 1.7-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7z"/><path d="M18.6 15.4l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+    star: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+    heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l8.8 8.6 8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6 1.65 1.65 0 0 0 10 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    emoji: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><circle cx="9" cy="9.5" r="1"/><circle cx="15" cy="9.5" r="1"/>',
+    clip: '<path d="M21.4 11.05 12.25 20.2a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.67 3.67 0 0 1 5.19 5.19l-9.2 9.19a1.83 1.83 0 0 1-2.59-2.59l8.49-8.48"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    list: '<rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/>',
+    send: '<line x1="12" y1="20" x2="12" y2="5"/><polyline points="5.5 11.5 12 5 18.5 11.5"/>',
+    cover: '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 15l5-4 4 3 3-2 6 4"/><circle cx="8" cy="8.5" r="1.4"/>',
+    pen: '<path d="M17 3a2.83 2.83 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+    compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2.2 5.3-5.3 2.2 2.2-5.3z"/>',
+    userplus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3.4"/><path d="M17.5 11.5h5"/><path d="M20 9v5"/>',
+    sliders: '<line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2"/>',
+    text: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
+    book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'
+  };
+  const GUIDES = {
+    chats: [
+      {
+        i: 'chat',
+        zh: { t: '这里是你的聊天', b: '左边是会话列表，右边是聊天窗口；手机上变成上下两层，点一条会话就进去聊。',
+          li: ['会话列表：群聊都排在最前，好友按你自己写的标签分组', '未读消息单独一块，点开就没了', '搜索框：搜好友、群聊、用户', '点列表里的一条 = 打开会话，并顺手标记已读'] },
+        en: { t: 'This is your chat', b: 'The conversation list sits on the left, the conversation itself on the right. On a phone they stack: pick a chat to open it.',
+          li: ['Conversation list: group chats first, friends grouped by your own labels', 'Unread messages get their own block and vanish once read', 'Search box: find friends, groups and people', 'Tapping a row opens the chat and marks it read'] }
+      },
+      {
+        i: 'sun',
+        zh: { t: '顶栏上这几个按钮', b: '桌面上直接摆在顶栏；手机上它们收进右上角的菜单里。',
+          li: ['头像：我的资料（昵称、头像、签名）', 'EN：中英文切换', '铃铛：好友申请、入群申请', '放大镜：搜索、加好友、建群都在这里', '主题：跟随系统 / 浅色 / 深色', '箭头：退出登录'] },
+        en: { t: 'The buttons up top', b: 'On a desktop they sit in the top bar; on a phone they move into the menu at the top right.',
+          li: ['Avatar: your profile (name, picture, bio)', 'EN: switch between Chinese and English', 'Bell: friend requests and join requests', 'Magnifier: search, add a friend, create a group', 'Theme: follow the system, light or dark', 'Arrow: sign out'] }
+      },
+      {
+        i: 'gear',
+        zh: { t: '聊天窗口的头部', b: '打开一个会话后，右上角这几个按钮管的就是这个会话本身。',
+          li: ['左上角返回：手机上退回会话列表', '列表开关：收起 / 展开左边的列表', '刷新：重新拉一遍消息', '群聊设置：群名、群头像、成员、公告', '清空官方群：只有管理员看得到'] },
+        en: { t: 'The header of a chat', b: 'Once a conversation is open, these buttons act on that conversation.',
+          li: ['Back arrow: back to the list on a phone', 'List toggle: collapse or expand the sidebar', 'Refresh: pull the messages again', 'Group settings: name, avatar, members, announcement', 'Wipe the official group: admins only'] }
+      },
+      {
+        i: 'emoji',
+        zh: { t: '点一下消息，能做很多事', b: '点（或长按）任意一条消息，就弹出一条操作栏。',
+          li: ['一排快捷表情：点一下直接发出去', '转发：把这条消息转到别的会话', '引用回复：带着原文再说话', '复制：把文字拿走', '撤回：自己发的两分钟内能撤回，管理员可以清除任何消息'] },
+        en: { t: 'Tap a message, get a whole toolbar', b: 'Tap (or long-press) any message and an action bar pops up.',
+          li: ['A row of quick emojis: send one straight away', 'Forward: move the message to another chat', 'Quote: answer while showing the original', 'Copy: take the text with you', 'Recall: your own messages for two minutes; admins can clear any message'] }
+      },
+      {
+        i: 'clip',
+        zh: { t: '下面这一排是发消息用的', b: '输入框左边四个按钮，右边是发送。',
+          li: ['表情：挑一个插进输入框', '图片：发图，也能直接粘贴图片', '@ 成员：群里点名某人，被 @ 到会有提示', '文件：发文件', '输入框里回车发送，Shift+回车换行', '没发出去的字会存成草稿，下次进来还在'] },
+        en: { t: 'The row that sends', b: 'Four buttons on the left of the input, send on the right.',
+          li: ['Emoji: drop one into the input', 'Picture: send an image, or paste one', '@ Member: call someone in a group; you get a notice', 'File: attach a file', 'Enter sends, Shift+Enter starts a new line', 'Unsent words are kept as a draft and come back next time'] }
+      }
+    ],
+    ai: [
+      {
+        i: 'sparkle',
+        zh: { t: '这是 Jacky Bot', b: 'VVeChat 里的 AI 助手，这一整块都是它。',
+          li: ['它带着这段对话的上下文，能接着往下聊', '底下用哪个模型由服务端决定，你只管问', '它答不上来时会直说「没有收到回复」，不会瞎编'] },
+        en: { t: 'This is Jacky Bot', b: 'The AI assistant that lives in VVeChat. This whole panel belongs to it.',
+          li: ['It keeps the context of the conversation, so you can keep going', 'Which model answers is the server\'s business, not yours', 'When it cannot answer it says so instead of making things up'] }
+      },
+      {
+        i: 'list',
+        zh: { t: '左边是聊过的话题', b: '每个话题单独存一段，按天分堆。',
+          li: ['新对话：开一段新的', '按天分组：今天 / 更早', '手机上点顶栏的菜单按钮才看得到这个列表', '左下角的头像：我的资料'] },
+        en: { t: 'Your topics on the left', b: 'Every topic is stored on its own and grouped by day.',
+          li: ['New chat: start a fresh one', 'Grouped by day: today and earlier', 'On a phone, open it from the menu in the top bar', 'Avatar at the bottom left: your profile'] }
+      },
+      {
+        i: 'sparkle',
+        zh: { t: '回答之前，先给你看思考过程', b: '现在这些免费模型没有独立的思考通道，服务端让模型自己把推理写在正文前面，再拆开给你看。',
+          li: ['「思考过程」卡片里是模型的推理草稿', '下面那条气泡才是给用户的正式回答', '思考档位决定这段草稿写多长'] },
+        en: { t: 'You see the thinking first', b: 'The free models have no separate reasoning channel, so the server asks them to write the reasoning in front of the answer and then splits the two apart.',
+          li: ['The "thinking" card holds the model\'s scratch work', 'The bubble below it is the actual answer', 'The thinking level sets how long that scratch work gets'] }
+      },
+      {
+        i: 'send',
+        zh: { t: '问它，然后收答案', b: '底下是输入框，左边两个下拉，右边是发送。',
+          li: ['Jacky Bot：目前只有这一个助手可选', '思考 · 低/中/高：推理写多少', 'Enter 发送，Shift+Enter 换行', '正在答的时候发送键变成方块，点它就停', '生成的答案和思考过程都会存进这段对话'] },
+        en: { t: 'Ask, then wait', b: 'The input sits at the bottom, two dropdowns on the left, send on the right.',
+          li: ['Jacky Bot: the only assistant on offer right now', 'Thinking · low/medium/high: how much reasoning to spend', 'Enter sends, Shift+Enter starts a new line', 'While it answers, the send button turns into a square — tap it to stop', 'Both the answer and the thinking are saved with the chat'] }
+      }
+    ],
+    moment: [
+      {
+        i: 'cover',
+        zh: { t: '这里叫「日常」', b: '像朋友圈一样，写点什么、配上图，就发出去了；发完就在下面的列表里。',
+          li: ['顶栏的笔：写一条日常', '最多配 6 张图', '自己发的动态可以改，也可以删'] },
+        en: { t: 'This is "Moments"', b: 'Like a social feed: write something, add a photo, and post it. Everything you post shows up in the list below.',
+          li: ['The pen in the top bar: write a moment', 'Up to six photos', 'Your own posts can be edited or deleted'] }
+      },
+      {
+        i: 'cover',
+        zh: { t: '挑一张封面', b: '点右上角「换个封面」，六张官方配色随你选，也可以传自己的照片。',
+          li: ['六张官方配色', '传自己的照片，横图自动裁成 16:9', '封面上的头像就是你自己'] },
+        en: { t: 'Pick a cover', b: 'Tap "Change cover" at the top right: six official colours, or your own photo.',
+          li: ['Six official colours', 'Upload your own photo; landscape shots are cropped to 16:9', 'The avatar on the cover is you'] }
+      },
+      {
+        i: 'list',
+        zh: { t: '下面就是动态流', b: '一条条排下来；点任意一条，详情栏就切到那一条。',
+          li: ['上下滑动：切换当前在看哪一条', '点一条：直接选中它', '详情栏里是这条的点赞和评论'] },
+        en: { t: 'The feed below', b: 'One post after another. Tap any of them and the detail panel switches to that one.',
+          li: ['Scroll to move between posts', 'Tap a post to select it', 'The detail panel holds its likes and comments'] }
+      },
+      {
+        i: 'heart',
+        zh: { t: '点赞和评论', b: '每条动态下面有两个按钮：小心心是点赞，气泡是评论。',
+          li: ['点赞：再点一下就取消', '评论：写一条评论', '自己发过的动态后面是编辑和删除'] },
+        en: { t: 'Likes and comments', b: 'Every post has two buttons under it: the heart likes, the bubble comments.',
+          li: ['Like it again to undo it', 'Comment: write one', 'Your own posts get edit and delete instead'] }
+      },
+      {
+        i: 'pen',
+        zh: { t: '写一条', b: '点顶栏的笔（桌面左栏那个「编写文案」胶囊也一样），写完点「发表」。',
+          li: ['写文字，也可以只发图', '「添加图片」最多 6 张', '发表后立刻出现在流里', '没写完就关掉，会问你要不要存草稿'] },
+        en: { t: 'Write one', b: 'Tap the pen in the top bar (or the "Write" pill in the sidebar) and post when you are done.',
+          li: ['Write some words, or just a photo', 'Up to six photos via "Add image"', 'It shows up in the feed right away', 'Leave it half-written and it asks whether to keep a draft'] }
+      }
+    ],
+    discover: [
+      {
+        i: 'compass',
+        zh: { t: '发现：别人建的群', b: '这里列的是别人建好的群聊，你申请加入就能一起聊。',
+          li: ['找到想去的群，点「加入」', '申请会发给群主，等他点头', '通过之后，群就出现在左边的「会话」里'] },
+        en: { t: 'Discover: groups other people made', b: 'These are groups built by others. Apply to join and you can chat in them.',
+          li: ['Find a group you like and tap join', 'Your request goes to the owner', 'Once accepted the group shows up under Conversations'] }
+      },
+      {
+        i: 'userplus',
+        zh: { t: '自己建一个', b: '最上面那张卡片就是建群入口。',
+          li: ['「建个群聊」：起名字、挑头像', '建完再把人拉进来', '跟顶栏放大镜里的建群是同一条路'] },
+        en: { t: 'Or make one', b: 'The card at the top is the way in.',
+          li: ['"Create a group": name it, pick an icon', 'Pull people in afterwards', 'It is the same path as the group form in the magnifier'] }
+      },
+      {
+        i: 'star',
+        zh: { t: '推荐位', b: '有人把群设成推荐，就会排在这里；还没有人推荐时，就显示一句提示。',
+          li: ['推荐过的群排在前面', '不想被推荐？建群表单里把那个勾去掉'] },
+        en: { t: 'The recommended spot', b: 'Groups whose owners marked them as recommended show up here. Until then you get a short hint.',
+          li: ['Recommended groups come first', 'Do not want to be listed? Untick it in the group form'] }
+      }
+    ],
+    more: [
+      {
+        i: 'sliders',
+        zh: { t: '设置里能改什么', b: '外观、语言、版本信息都在这儿。',
+          li: ['顶上的「发现」直接跳到发现页', '外观：主题、界面密度、字号', '语言：中文 / English，立刻生效', '版本和关于：当前版本号与致谢'] },
+        en: { t: 'What you can change here', b: 'Looks, language and version info live here.',
+          li: ['Discover at the top jumps to that page', 'Appearance: theme, density, text size', 'Language: Chinese or English, applied right away', 'Version and about: build number and credits'] }
+      },
+      {
+        i: 'sun',
+        zh: { t: '550C 启动动画主题', b: '打开它，下次登录时用 550C 开机动画替代欢迎页，界面也会切成琥珀色终端风格。',
+          li: ['开机动画 + 琥珀色终端皮肤', '随时可以关回来', '手机上同样能用'] },
+        en: { t: 'The 550C boot theme', b: 'Turn it on and the next sign-in shows the 550C boot animation instead of the welcome screen, in an amber terminal skin.',
+          li: ['Boot animation plus an amber terminal look', 'Switch it back whenever you like', 'Works on a phone too'] }
+      },
+      {
+        i: 'text',
+        zh: { t: '界面密度和字号', b: '屏幕小或者字看着费劲，就在这儿调。',
+          li: ['界面密度：紧凑 / 标准 / 宽松（列表和消息的疏密）', '字号大小：小 / 标准 / 大（整个界面）', '记住你的选择，下次进来还在'] },
+        en: { t: 'Density and text size', b: 'Small screen, tired eyes? Tune both here.',
+          li: ['Density: compact, normal or roomy — how tight lists and messages sit', 'Text size: small, normal or large, across the whole app', 'Your choice is remembered next time'] }
+      },
+      {
+        i: 'book',
+        zh: { t: '功能说明', b: '想再听一遍五个页面的介绍，点这里重置。',
+          li: ['「重看一遍各页说明」：清掉看过的记录', '聊天 / AI / 日常 / 发现 / 设置 各有一份', '看完一页就不再打扰'] },
+        en: { t: 'The guides', b: 'Want to hear the tour again? Reset it here.',
+          li: ['"Replay the page guides" forgets what you have seen', 'One guide each for Chat, AI, Moments, Discover and Settings', 'Finish a guide and it stops interrupting'] }
+      }
+    ]
+  };
+  let _guidePage = 'chats';
   let _guideIdx = 0;
-  function momentGuideSeen() {
-    try { return localStorage.getItem(MOMENT_GUIDE_KEY) === '1'; } catch (_) { return false; }
+  function guideSeen(page) {
+    try { return localStorage.getItem(GUIDE_KEYS[page]) === '1'; } catch (_) { return false; }
   }
-  function renderMomentGuide() {
-    const slide = MOMENT_GUIDE[_guideIdx];
-    const body = $('#moment-guide-body');
+  function renderGuide() {
+    // 没打开就别画 —— 切语言时会顺手调它一次。
+    const modal = $('#modal-guide');
+    if (modal && modal.classList.contains('hidden')) return;
+    const slides = GUIDES[_guidePage] || [];
+    const slide = slides[_guideIdx];
+    const body = $('#guide-body');
     if (!body || !slide) return;
     const txt = lang === 'en' ? slide.en : slide.zh;
-    body.innerHTML = slide.art +
-      `<h3 class="moment-guide-title">${escapeHtml(txt.title)}</h3>` +
-      `<p class="moment-guide-text">${escapeHtml(txt.body)}</p>`;
-    const dots = $('#moment-guide-dots');
-    if (dots) dots.innerHTML = MOMENT_GUIDE.map((_, i) =>
-      `<span class="moment-guide-dot${i === _guideIdx ? ' on' : ''}"></span>`).join('');
-    const step = $('#moment-guide-step');
-    if (step) step.textContent = `${_guideIdx + 1} / ${MOMENT_GUIDE.length}`;
-    const next = $('#moment-guide-next');
-    if (next) next.textContent = (_guideIdx === MOMENT_GUIDE.length - 1)
+    const icon = GUIDE_ICONS[slide.i] || GUIDE_ICONS.chat;
+    body.innerHTML =
+      '<div class="guide-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + icon + '</svg></div>' +
+      '<h3 class="guide-title">' + escapeHtml(txt.t) + '</h3>' +
+      '<p class="guide-text">' + escapeHtml(txt.b) + '</p>' +
+      (txt.li && txt.li.length
+        ? '<ul class="guide-list">' + txt.li.map((x) => '<li>' + escapeHtml(x) + '</li>').join('') + '</ul>'
+        : '');
+    const dots = $('#guide-dots');
+    if (dots) dots.innerHTML = slides.map((_, i) =>
+      '<span class="guide-dot' + (i === _guideIdx ? ' on' : '') + '"></span>').join('');
+    const step = $('#guide-step');
+    if (step) step.textContent = (_guideIdx + 1) + ' / ' + slides.length;
+    const next = $('#guide-next');
+    if (next) next.textContent = (_guideIdx === slides.length - 1)
       ? (lang === 'en' ? 'Start using' : '开始使用')
       : (lang === 'en' ? 'Next' : '下一步');
   }
-  function maybeShowMomentGuide() {
-    if (momentGuideSeen()) return;
+  // 第一次打开某个页面就弹它那一份说明。
+  function maybeShowGuide(page) {
+    if (!GUIDES[page] || guideSeen(page)) return;
+    _guidePage = page;
     _guideIdx = 0;
-    renderMomentGuide();
-    openModal('modal-moment-guide');
+    openModal('modal-guide');
+    renderGuide();
   }
-  function bindMomentGuide() {
-    const next = $('#moment-guide-next');
+  // 把「看过」的记录清掉，重新弹一遍说明（设置页里那个入口用）。
+  function replayGuide(page) {
+    try { Object.keys(GUIDE_KEYS).forEach((k) => localStorage.removeItem(GUIDE_KEYS[k])); } catch (_) {}
+    _guidePage = page;
+    _guideIdx = 0;
+    openModal('modal-guide');
+    renderGuide();
+  }
+  function bindGuide() {
+    const next = $('#guide-next');
     if (next) next.addEventListener('click', () => {
-      if (_guideIdx < MOMENT_GUIDE.length - 1) {
+      const slides = GUIDES[_guidePage] || [];
+      if (_guideIdx < slides.length - 1) {
         _guideIdx++;
-        renderMomentGuide();
+        renderGuide();
         return;
       }
-      try { localStorage.setItem(MOMENT_GUIDE_KEY, '1'); } catch (_) {}
-      closeModal('modal-moment-guide');
+      try { localStorage.setItem(GUIDE_KEYS[_guidePage], '1'); } catch (_) {}
+      closeModal('modal-guide');
     });
   }
 
@@ -6460,6 +6624,8 @@
     // any fields stale in localStorage (avatar_color, is_admin, etc.)
     // get refreshed without forcing the user to log out + back in.
     fetchMe().then(() => renderTopbarAvatar());
+    // 登录后落在「聊天」这一页 —— 第一次进来先把这一页讲清楚。
+    maybeShowGuide('chats');
   }
   // Pull the latest /me record and merge it into state.user + localStorage.
   async function fetchMe() {
@@ -6917,6 +7083,8 @@
       if (target === 'ai') { closeMoments(); openAiView(); }
       else if (target === 'moment') { closeAiView(); openMoments(); }
       else { closeMoments(); closeAiView(); }
+      // 每个页面第一次打开都讲一遍自己（看完一次就记住，以后不再打扰）。
+      maybeShowGuide(target);
     }));
     // The Personalisation panel also carries a Discover entry.
     const prefDiscover = $('#pref-discover-row');
@@ -6928,9 +7096,18 @@
         $('.app-body')?.classList.remove('chat-open');
         closeListPane();
         refreshRecommended();
+        maybeShowGuide('discover');
       };
       bindOnce(prefDiscover, 'click', go);
       bindOnce(prefDiscover, 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    }
+
+    // 设置页里「重看一遍各页说明」：清掉看过的记录，重新弹说明。
+    const prefGuide = $('#pref-guide-row');
+    if (prefGuide) {
+      const go = () => replayGuide('more');
+      bindOnce(prefGuide, 'click', go);
+      bindOnce(prefGuide, 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     }
 
     // Discover: create a group. The entry point is the SAME card as the one
@@ -7235,7 +7412,7 @@
     $$('[data-close]').forEach(el => bindOnce(el, 'click', (e) => { e.stopPropagation(); closeModal(el.dataset.close); }));
     $$('.modal-mask').forEach(el => bindOnce(el, 'click', (e) => { if (e.target === el) closeModal(el.parentElement?.id || el.closest('.modal')?.id); }));
     // ESC 关掉所有弹窗 —— 唯独「日常使用清单」不行，它必须看完。
-    bindOnce(document, 'keydown', (e) => { if (e.key === 'Escape') { $$('.modal:not(.hidden)').forEach(m => { if (m.id === 'modal-moment-guide') return; closeModal(m.id); }); $('#emoji-picker')?.classList.add('hidden'); } });
+    bindOnce(document, 'keydown', (e) => { if (e.key === 'Escape') { $$('.modal:not(.hidden)').forEach(m => { if (m.id === 'modal-guide') return; closeModal(m.id); }); $('#emoji-picker')?.classList.add('hidden'); } });
     // ULTIMATE FALLBACK: document-level delegation. If anything above
     // somehow missed (timing, duplicate listeners, etc.), this still works.
     bindOnce(document, 'click', (e) => {
@@ -7275,7 +7452,7 @@
       ensureAvatarBound();   // every avatar opens the add-friend menu
       bindMoments();         // 朋友圈(日常)
       bindCover();           // 朋友圈封面(官方配色 / 上传)
-      bindMomentGuide();     // 日常使用清单(第一次进来强制看完)
+      bindGuide();            // 各页面第一次打开时的说明清单
       updateUiScale();
       window.addEventListener('resize', updateUiScale);
       initSplash();         // show full-screen Hello before auth (skipped if logged in)
