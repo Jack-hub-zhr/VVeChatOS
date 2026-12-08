@@ -18,6 +18,7 @@ const { launch, connect, sleep } = require('./cdp.js');
 const BASE = process.env.BASE || 'http://127.0.0.1:3000';
 const USER = 'glassuser';
 const PASS = 'QaPass123';
+const ADMIN = { username: 'Jack', password: 'Zhr121005' };
 
 let pass = 0, fail = 0;
 async function step(name, fn) {
@@ -102,6 +103,31 @@ async function main() {
     close();
   } finally {
     proc.kill();
+  }
+
+  // 自检账号用完就删 —— 别在真机上留垃圾。
+  try {
+    const admin = await api('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ADMIN)
+    });
+    if (admin.status === 200) {
+      const at = admin.data.token;
+      const su = await api('/api/control/step-up', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + at },
+        body: JSON.stringify({ password: ADMIN.password })
+      });
+      const snap = await api('/api/control/snapshot', { headers: { Authorization: 'Bearer ' + at } });
+      const u = ((snap.data && snap.data.users) || []).find((x) => x.username === USER);
+      if (u && su.data && su.data.token) {
+        const del = await api('/api/control/purge-user/' + u.id, {
+          method: 'POST', headers: { Authorization: 'Bearer ' + at, 'X-Step-Up': su.data.token }
+        });
+        console.log('  \u00b7 \u6e05\u7406\u6d4b\u8bd5\u8d26\u53f7 ' + USER + ' \u2192 ' + del.status);
+      }
+    }
+  } catch (e) {
+    console.log('  \u00b7 \u6e05\u7406\u6d4b\u8bd5\u8d26\u53f7\u5931\u8d25\uff08\u4e0d\u5f71\u54cd\u672c\u8f6e\u7ed3\u8bba\uff09\uff1a' + (e && e.message));
   }
 
   console.log('\n' + pass + ' \u901a\u8fc7 / ' + fail + ' \u5931\u8d25');
