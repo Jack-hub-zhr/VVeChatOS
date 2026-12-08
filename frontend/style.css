@@ -4026,8 +4026,10 @@ body.dark .ai-welcome-title { color: var(--ink); }
   color: var(--ink);
   border: 1px solid var(--glass-border-soft);
   border-bottom-left-radius: 6px;
-  backdrop-filter: saturate(180%);
-  -webkit-backdrop-filter: saturate(180%);
+  /* 跟这一页的输入框(.ai-composer)一样糊 —— 以前只有 saturate，
+     背后的东西看得一清二楚，跟输入框不像一套东西。 */
+  backdrop-filter: blur(var(--blur-l2)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--blur-l2)) saturate(180%);
   box-shadow: var(--glass-shadow);
 }
 .ai-error { color: var(--danger); font-size: 13px; }
@@ -4041,6 +4043,9 @@ body.dark .ai-welcome-title { color: var(--ink); }
   border-radius: var(--r-row);
   background: var(--glass-bg-soft);
   border: 1px solid var(--glass-border-soft);
+  /* 思考卡片也是一层玻璃 —— 模糊程度跟输入框对齐。 */
+  backdrop-filter: blur(var(--blur-l2)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--blur-l2)) saturate(180%);
 }
 .ai-think-head { display: flex; align-items: center; gap: 8px; }
 .ai-think-title { font-size: 12px; font-weight: 700; color: var(--muted); }
