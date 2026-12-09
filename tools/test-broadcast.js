@@ -88,6 +88,19 @@ async function main() {
     assert.ok(a.body.indexOf('VVeChat官方') > 0, '拉到的通报没有署名');
   });
 
+  await step('通报能撤回（撤回后拉不到了）', async () => {
+    const sent = await post('/api/control/broadcast', { text: '这是一条待撤回的通报。' }, atok, { 'X-Step-Up': stepToken });
+    assert.equal(sent.status, 200, JSON.stringify(sent.data));
+    const id = sent.data.announcement.id;
+    const del = await api('/api/control/announcement/' + id, {
+      method: 'DELETE', headers: { Authorization: 'Bearer ' + atok, 'X-Step-Up': stepToken },
+    });
+    assert.equal(del.status, 200, JSON.stringify(del.data));
+    const u = await api('/api/login', { method: 'POST', body: { username: USER, password: PASS } });
+    const after = await api('/api/announcements', { headers: { Authorization: 'Bearer ' + u.data.token } });
+    assert.ok(!after.data.announcements.some(a => a.id === id), '撤回后还能拉到这条通报');
+  });
+
   const { proc, wsUrl } = await launch({ width: 1280, height: 900 });
   try {
     const { send, close } = await connect(wsUrl);

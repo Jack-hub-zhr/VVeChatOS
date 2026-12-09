@@ -1377,6 +1377,24 @@ app.post('/api/control/broadcast', rateLimit('write'), authRequired, requireAdmi
   res.json({ ok: true, announcement: row });
 });
 
+// 撤回一条通报 —— 发错了要能收回来。
+app.delete('/api/control/announcement/:id', rateLimit('write'), authRequired, requireAdmin, requireStepUp, (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id)) return res.status(400).json({ error: '通报 id 不对' });
+  const a = db.prepare('SELECT id FROM announcements WHERE id = ?').get(id);
+  if (!a) return res.status(404).json({ error: '通报不存在' });
+  db.prepare('DELETE FROM announcement_reads WHERE announcement_id = ?').run(id);
+  db.prepare('DELETE FROM announcements WHERE id = ?').run(id);
+  try { if (io) io.emit('announcement:removed', { id }); } catch (e) { console.warn('[announce] remove emit failed:', e.message); }
+  res.json({ ok: true, removed: id });
+});
+
+// 控制台看得到已经发过哪些通报。
+app.get('/api/control/announcements', authRequired, requireAdmin, (req, res) => {
+  const rows = db.prepare('SELECT id, body, created_at FROM announcements ORDER BY id DESC LIMIT 50').all();
+  res.json({ announcements: rows });
+});
+
 // Delete one account and every trace of it (messages, friendships, requests).
 app.post('/api/control/purge-user/:id', rateLimit('write'), authRequired, requireAdmin, requireStepUp, (req, res) => {
   const uid = Number(req.params.id);

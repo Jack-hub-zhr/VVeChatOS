@@ -4778,6 +4778,12 @@
       renderBell();
       toast(t('notice_new'));
     });
+    // 管理员把通报撤回了 —— 铃铛里那条也要跟着消失。
+    s.on('announcement:removed', (p) => {
+      if (!p || !p.id) return;
+      state.announcements = state.announcements.filter(a => a.id !== p.id);
+      renderBell();
+    });
     s.on('friend:request:resolved', onRequestResolved);
     s.on('friend:added', onFriendAdded);
     s.on('friend:accepted', onFriendAccepted);

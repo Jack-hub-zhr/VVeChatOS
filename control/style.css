@@ -205,6 +205,23 @@ a { color: var(--green); }
 }
 .announce-input:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px var(--green-dim); }
 
+/* 已发过的通报 —— 每条带一个撤回按钮 */
+.announce-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.announce-row {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  background: rgba(255, 255, 255, 0.03);
+}
+.announce-row-body {
+  flex: 1; min-width: 0;
+  font-size: 12.5px; line-height: 1.6; color: var(--ink-2);
+  white-space: pre-wrap; word-break: break-word;
+  max-height: 88px; overflow-y: auto;
+}
+.announce-row .btn { flex-shrink: 0; }
+
 /* 安全中心的统计条 */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 12px; }
 .stat {
