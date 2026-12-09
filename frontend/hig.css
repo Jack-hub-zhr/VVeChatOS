@@ -238,7 +238,7 @@ body.dark .side-nav-item.active .side-nav-ic { color: #7ea6ff; }
   /* 四个圆按钮 + 发送键把输入框挤到只剩一百多像素 —— 输入框自己
      占一整行，按钮排第二行，拇指也点得着。 */
   body .composer-row { flex-wrap: wrap; row-gap: 8px; }
-  body .chat-composer input[type="text"] { order: -1; flex: 1 0 100%; }
+  body .chat-composer #chat-input { order: -1; flex: 1 0 100%; }
   body .chat-composer .btn-primary { margin-left: auto; }
 }
 

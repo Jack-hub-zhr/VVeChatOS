@@ -74,6 +74,9 @@
       msg_deleted: '消息已删除',
       msg_deleted_title: '撤回这条消息？',
       empty: '暂无',
+      notice_title: '官方通报',
+      notice_empty: '暂无通报',
+      notice_new: '有新的官方通报',
       no_friends_yet: '还没有好友',
       tap_magnifier_to_search: '点击右上角放大镜搜索',
       splash_hint: '（点击任意一处开始使用）',
@@ -312,7 +315,7 @@
       ai_today: '今天',
       chat_empty_title: '选择一个会话开始聊天',
       chat_empty_desc: '可以从左侧选一个，或点右上角放大镜添加好友/群聊',
-      chat_input_ph: '输入消息…',
+      chat_input_ph: '输入消息…（回车发送，Shift+回车换行）',
       send: '发送',
       attach: '图片',
    
@@ -544,6 +547,9 @@
       msg_deleted: 'Message deleted',
       msg_deleted_title: 'Delete this message?',
       empty: 'Empty',
+      notice_title: 'Official notice',
+      notice_empty: 'No notices yet',
+      notice_new: 'New official notice',
       no_friends_yet: 'No friends yet',
       tap_magnifier_to_search: 'Tap magnifier to search',
       splash_hint: '(Tap anywhere to start)',
@@ -780,7 +786,7 @@
       ai_today: 'Today',
       chat_empty_title: 'Pick a conversation to start',
       chat_empty_desc: 'Choose one on the left, or use the magnifier to add someone',
-      chat_input_ph: 'Type a message…',
+      chat_input_ph: 'Type a message… (Enter to send, Shift+Enter for a newline)',
       send: 'Send',
       attach: 'Image',
    
@@ -962,6 +968,7 @@
     user: null, token: null, socket: null,
     friends: [], groups: [], conversations: [],
     requests: [], unreadRequests: 0,
+    announcements: [],        // 全体通报（铃铛里的官方消息）
     recommended: [],
     currentChat: null, messagesByConv: {},
     online: new Set(),
@@ -1927,10 +1934,33 @@
   function renderBell() {
     const list = $('#bell-list'); const badge = $('#bell-badge');
     const pending = state.requests.filter(r => r.status==='pending');
-    if (pending.length) { badge.classList.remove('hidden'); badge.textContent = pending.length>99?'99+':pending.length; }
+    const unread = state.announcements.filter(a => !a.is_read);
+    // 角标 = 没看过的通报 + 没处理的好友申请
+    const n = pending.length + unread.length;
+    if (n) { badge.classList.remove('hidden'); badge.textContent = n>99?'99+':n; }
     else badge.classList.add('hidden');
-    if (!pending.length) { list.innerHTML = `<div class="empty-hint small"><p>${t('empty')}</p></div>`; return; }
+    if (!state.announcements.length && !pending.length) { list.innerHTML = `<div class="empty-hint small"><p>${t('empty')}</p></div>`; return; }
     list.innerHTML = '';
+    // 官方通报排在前面
+    if (state.announcements.length) {
+      const head = document.createElement('div');
+      head.className = 'bell-head';
+      head.textContent = t('notice_title');
+      list.appendChild(head);
+      for (const a of state.announcements) {
+        const div = document.createElement('div');
+        div.className = 'notice-item' + (a.is_read ? '' : ' unread');
+        div.innerHTML = `<div class="notice-body">${escapeHtml(a.body)}</div><div class="notice-time">${fmtTime(a.created_at)}</div>`;
+        list.appendChild(div);
+      }
+    }
+    if (!pending.length) return;
+    if (state.announcements.length) {
+      const head = document.createElement('div');
+      head.className = 'bell-head';
+      head.textContent = t('requests_title');
+      list.appendChild(head);
+    }
     for (const r of pending) {
       const div = document.createElement('div'); div.className='req-item';
       // 申请行的字段叫 from_username / from_avatar —— 先摊成「用户对象」
@@ -3155,7 +3185,7 @@
       console.log('[VVeChat] sending', payload);
       const data = await api('/messages', { method: 'POST', body: payload });
       if (!data || !data.message) throw new Error(t('server_no_message'));
-      if (inputEl) { inputEl.value = ''; inputEl.classList.remove('has-draft'); }
+      if (inputEl) { inputEl.value = ''; inputEl.classList.remove('has-draft'); autoGrowChatInput(); }
       // 发出去了 —— 草稿作废。
       const c = state.currentChat;
       if (c) { delete DRAFTS[convKey(c.type, c.id)]; persistDrafts(); }
@@ -3205,6 +3235,13 @@
     if (raw) DRAFTS[k] = raw; else delete DRAFTS[k];
     persistDrafts();
   }
+  // 输入框跟着内容长高 —— 换成 textarea 之后高度得自己算。
+  function autoGrowChatInput() {
+    const el = $('#chat-input');
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 'px';
+  }
   function applyDraftToInput() {
     const input = $('#chat-input');
     if (!input) return;
@@ -3217,6 +3254,7 @@
       input.value = '';
       input.classList.remove('has-draft');
     }
+    autoGrowChatInput();
   }
 
   // ---------- search ----------
@@ -4088,9 +4126,9 @@
       {
         i: 'sun',
         zh: { t: '顶栏上这几个按钮', b: '桌面上直接摆在顶栏；手机上它们收进右上角的菜单里。',
-          li: ['头像：我的资料（昵称、头像、签名）', 'EN：中英文切换', '铃铛：好友申请、入群申请', '放大镜：搜索、加好友、建群都在这里', '主题：跟随系统 / 浅色 / 深色', '箭头：退出登录'] },
+          li: ['头像：我的资料（昵称、头像、签名）', 'EN：中英文切换', '铃铛：好友申请、入群申请，还有管理员发的「全体通报」', '放大镜：搜索、加好友、建群都在这里', '主题：跟随系统 / 浅色 / 深色', '箭头：退出登录'] },
         en: { t: 'The buttons up top', b: 'On a desktop they sit in the top bar; on a phone they move into the menu at the top right.',
-          li: ['Avatar: your profile (name, picture, bio)', 'EN: switch between Chinese and English', 'Bell: friend requests and join requests', 'Magnifier: search, add a friend, create a group', 'Theme: follow the system, light or dark', 'Arrow: sign out'] }
+          li: ['Avatar: your profile (name, picture, bio)', 'EN: switch between Chinese and English', 'Bell: friend requests, join requests, and any official notice from the admin', 'Magnifier: search, add a friend, create a group', 'Theme: follow the system, light or dark', 'Arrow: sign out'] }
       },
       {
         i: 'gear',
@@ -4109,9 +4147,9 @@
       {
         i: 'clip',
         zh: { t: '下面这一排是发消息用的', b: '输入框左边四个按钮，右边是发送。',
-          li: ['表情：挑一个插进输入框', '图片：发图，也能直接粘贴图片', '@ 成员：群里点名某人，被 @ 到会有提示', '文件：发文件', '输入框里回车发送，Shift+回车换行', '没发出去的字会存成草稿，下次进来还在'] },
+          li: ['表情：挑一个插进输入框', '图片：发图，也能直接粘贴图片', '@ 成员：群里点名某人，被 @ 到会有提示', '文件：发文件', '回车发送；换行按 Shift+回车 —— 中英文混排的信件就是这么写的，换行会原样显示在气泡里', '没发出去的字会存成草稿，下次进来还在'] },
         en: { t: 'The row that sends', b: 'Four buttons on the left of the input, send on the right.',
-          li: ['Emoji: drop one into the input', 'Picture: send an image, or paste one', '@ Member: call someone in a group; you get a notice', 'File: attach a file', 'Enter sends, Shift+Enter starts a new line', 'Unsent words are kept as a draft and come back next time'] }
+          li: ['Emoji: drop one into the input', 'Picture: send an image, or paste one', '@ Member: call someone in a group; you get a notice', 'File: attach a file', 'Enter sends; Shift+Enter starts a new line — that is how you write a note with both Chinese and English, and the line break shows up as-is in the bubble', 'Unsent words are kept as a draft and come back next time'] }
       }
     ],
     ai: [
@@ -4734,6 +4772,12 @@
     });
     s.on('user:updated', onUserUpdated);
     s.on('friend:request', onFriendRequest);
+    s.on('announcement', (a) => {
+      if (!a || !a.id) return;
+      state.announcements.unshift({ id: a.id, body: a.body, created_at: a.created_at, is_read: 0 });
+      renderBell();
+      toast(t('notice_new'));
+    });
     s.on('friend:request:resolved', onRequestResolved);
     s.on('friend:added', onFriendAdded);
     s.on('friend:accepted', onFriendAccepted);
@@ -5252,6 +5296,15 @@
   async function refreshFriends() { try { state.friends = (await api('/friends')).friends || []; } catch { state.friends = []; } }
   async function refreshGroups()  { try { state.groups  = (await api('/groups')).groups   || []; } catch { state.groups  = []; } }
   async function refreshRequests() { try { state.requests = (await api('/friend/requests')).requests || []; } catch { state.requests = []; } }
+  async function refreshAnnouncements() { try { state.announcements = (await api('/announcements')).announcements || []; } catch { state.announcements = []; } }
+  // 打开铃铛就算看过 —— 未读角标只留还没打开过的。
+  async function markAnnouncementsRead() {
+    const ids = state.announcements.filter(a => !a.is_read).map(a => a.id);
+    if (!ids.length) return;
+    for (const a of state.announcements) a.is_read = 1;
+    renderBell();
+    try { await api('/announcements/read', { method: 'POST', body: { ids } }); } catch (e) { /* 角标已清，失败也不回滚 */ }
+  }
   async function refreshConversations() {
     try {
       const r = await api('/conversations');
@@ -5287,6 +5340,7 @@
         refreshFriends().catch(e => console.error('friends', e)),
         refreshGroups().catch(e => console.error('groups', e)),
         refreshRequests().catch(e => console.error('requests', e)),
+        refreshAnnouncements().catch(e => console.error('announcements', e)),
         refreshConversations().catch(e => console.error('conversations', e)),
       ]);
       await refreshOnlineStatus();
@@ -7173,7 +7227,7 @@
       if (btn._handled) return;     // already handled by direct listener
       // dispatch fallback
       if (btn.id === 'btn-profile') openProfileModal(state.user);
-      else if (btn.id === 'btn-bell') { renderBell(); openModal('modal-bell'); }
+      else if (btn.id === 'btn-bell') { renderBell(); openModal('modal-bell'); markAnnouncementsRead(); }
       else if (btn.id === 'btn-plus') openModal('modal-plus');
       else if (btn.id === 'btn-lang') { /* has its own listener — do not toggle twice */ }
       else if (btn.id === 'btn-logout') logout();
@@ -7224,6 +7278,7 @@
         const img = state.pendingImage;
         state.pendingImage = null;
         $('#chat-input').value = '';
+        autoGrowChatInput();
         sendMessage(img, { type: 'image' });
         return;
       }
@@ -7270,6 +7325,7 @@
     // Typing "@" in a group chat pulls up the member list.
     bindOnce($('#chat-input'), 'input', () => {
       const el = $('#chat-input');
+      autoGrowChatInput();
       const q = detectMentionQuery();
       if (q) { showMentionMenu(q); return; }
       hideMentionMenu();
@@ -7383,7 +7439,7 @@
     // duplicated handlers made these buttons fire twice / get swallowed.
 
     // bell
-    bindOnce($('#btn-bell'), 'click', (e) => { e.currentTarget._handled = true; renderBell(); openModal('modal-bell'); });
+    bindOnce($('#btn-bell'), 'click', (e) => { e.currentTarget._handled = true; renderBell(); openModal('modal-bell'); markAnnouncementsRead(); });
     // The language toggle. It shows the language you would switch TO,
     // so the label reads as an action rather than as a state.
     bindOnce($('#btn-lang'), 'click', (e) => {

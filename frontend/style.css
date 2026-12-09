@@ -1182,6 +1182,8 @@ body.dark .chat-header { background: rgba(20, 24, 32, 0.30); border-bottom-color
 .msg-bubble {
   position: relative;
   padding: 10px 16px;
+  /* 保留消息里的换行 —— 不然 \n 会被压成空格，Jack 那封中英文欢迎信就挤成一行。 */
+  white-space: pre-wrap;
   /* Match the sidebar panel radius (#chats-list) so bubbles and the chat
      list read as one system instead of two different languages. */
   border-radius: 14px;
@@ -1404,20 +1406,28 @@ body.dark .chat-composer { background: rgba(20, 24, 32, 0.30); border-top-color:
 }
 .composer-row .mention-btn.disabled:hover { color: var(--muted); }
 
-.chat-composer input[type="text"] {
+/* textarea：能换行，所以高度自己算(见 app.js 的 autoGrowChatInput)。
+   圆角不用 999px 的胶囊 —— 撑到两三行时胶囊角会变成两个大圆蛋。 */
+.chat-composer #chat-input {
   flex: 1;
   padding: 11px 18px;
-  border-radius: var(--r-pill);
+  border-radius: 20px;
   background: rgba(255, 255, 255, 0.65);
   border: 1px solid var(--glass-border-soft);
+  font-family: inherit;
   font-size: 14px;
+  line-height: 1.5;
   min-width: 0;
+  resize: none;
+  max-height: 132px;
+  overflow-y: auto;
   transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
 }
-.chat-composer input[type="text"]:focus {
+.chat-composer #chat-input:focus {
   background: rgba(255, 255, 255, 0.92);
   border-color: rgba(59, 130, 246, 0.40);
   box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.08);
+  outline: none;
 }
 
 .chat-composer .btn-primary { padding: 11px 22px; flex-shrink: 0; }
@@ -2158,9 +2168,12 @@ body.dark #modal-guide .guide-card { background: rgba(24, 30, 40, 0.94); }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(var(--blur-l2)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--blur-l2)) saturate(180%);
+  /* 雾蒙蒙：背后是壁纸，先糊成一片（blur-l3），再盖一层柔光当雾气。 */
+  background:
+    radial-gradient(90% 62% at 50% 32%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 72%),
+    rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(var(--blur-l3)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--blur-l3)) saturate(180%);
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -2188,9 +2201,12 @@ body.dark #modal-guide .guide-card { background: rgba(24, 30, 40, 0.94); }
   will-change: opacity, transform;
 }
 body.dark .hello-splash {
-  background: rgba(10, 14, 22, 0.82);
-  backdrop-filter: saturate(180%);
-  -webkit-backdrop-filter: saturate(180%);
+  /* 深色下以前只有 saturate、没有 blur —— 壁纸是清清楚楚的，一点也不雾。 */
+  background:
+    radial-gradient(90% 62% at 50% 32%, rgba(124, 156, 255, 0.12), rgba(0, 0, 0, 0) 72%),
+    rgba(10, 14, 22, 0.78);
+  backdrop-filter: blur(var(--blur-l3)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--blur-l3)) saturate(180%);
 }
 body.dark .hello-splash-text {
   background: linear-gradient(135deg, #45CFE0 0%, #7C9CFF 60%, #4C6FFF 100%);
@@ -2408,6 +2424,25 @@ body.dark #moment-text {
 .req-item .meta { flex: 1; min-width: 0; }
 .req-item .name { font-size: 14px; font-weight: 600; color: var(--ink); }
 .req-item .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+/* 全体通报 —— 铃铛里的官方消息，按写信的格式排：正文 + 署名 + 时间 */
+.bell-head {
+  font-size: 12px; font-weight: 700; color: var(--muted);
+  padding: 2px 4px 6px; letter-spacing: 0.02em;
+}
+.notice-item {
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: var(--glass-bg-soft);
+  border: 1px solid var(--glass-border-soft);
+  margin-bottom: 6px;
+}
+.notice-item.unread { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
+.notice-body {
+  font-size: 13.5px; line-height: 1.65; color: var(--ink-2);
+  white-space: pre-wrap; word-break: break-word;   /* 署名和日期要分行 */
+}
+.notice-time { font-size: 11.5px; color: var(--muted-2); margin-top: 6px; }
 
 .member-picker {
   display: flex; flex-direction: column; gap: 4px;

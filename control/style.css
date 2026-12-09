@@ -189,6 +189,22 @@ a { color: var(--green); }
 .hint { color: var(--ink-2); font-size: 12.5px; line-height: 1.75; margin: 6px 0 14px; }
 .hint b { color: var(--ink); }
 
+/* 全体通报的正文框 */
+.announce-input {
+  width: 100%;
+  min-height: 110px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.7;
+  resize: vertical;
+}
+.announce-input:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px var(--green-dim); }
+
 /* 安全中心的统计条 */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 12px; }
 .stat {
@@ -393,6 +409,7 @@ a { color: var(--green); }
     grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
     grid-template-areas:
       "fw     deploy"
+      "fw     announce"
       "fw     users"
       "privacy privacy";
     align-items: start;
@@ -400,6 +417,7 @@ a { color: var(--green); }
   .card-fw { grid-area: fw; }
   .card > .card-head + .hint ~ .kv { }
   .grid > .card:nth-of-type(2) { grid-area: deploy; }
+  .card-announce { grid-area: announce; }
   .card-users { grid-area: users; }
   .card-privacy { grid-area: privacy; }
   .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; align-items: start; }

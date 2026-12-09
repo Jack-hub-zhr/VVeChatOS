@@ -661,6 +661,37 @@
   // ---------------- actions ----------------
   $('#btn-refresh').addEventListener('click', load);
 
+  // 全体通报 —— 发给所有人，铃铛里都会收到。
+  const announceBtn = $('#btn-announce');
+  if (announceBtn) {
+    announceBtn.addEventListener('click', async () => {
+      const box = $('#announce-text');
+      const text = (box.value || '').trim();
+      if (!text) { toast('通报内容不能为空'); box.focus(); return; }
+      const ok = await askConfirm(
+        '发给所有人',
+        '这条通报会出现在每一个用户的铃铛里，未读时铃铛上会有角标。确定发送吗？',
+        '发送'
+      );
+      if (!ok) return;
+      announceBtn.disabled = true;
+      try {
+        if (!await ensureStepUp()) return;
+        const r = await api('/api/control/broadcast', {
+          method: 'POST', body: { text },
+          headers: { 'X-Step-Up': stepUpToken },
+        });
+        box.value = '';
+        toast('已发给所有人');
+        console.log('[announce]', r.announcement);
+      } catch (e) {
+        toast('发送失败：' + e.message);
+      } finally {
+        announceBtn.disabled = false;
+      }
+    });
+  }
+
   // 导出安全事件 CSV(要带 token,所以用 fetch 取回 blob 再存)。
   const exportBtn = $('#btn-export');
   if (exportBtn) {

@@ -190,6 +190,21 @@ db.exec(`
     created_at INTEGER NOT NULL,
     PRIMARY KEY (message_id, user_id, emoji)
   );
+
+  -- 全体通报：管理员写一条，所有人的铃铛里都能看到。
+  CREATE TABLE IF NOT EXISTS announcements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    body TEXT NOT NULL,          -- 已经拼好署名和北京时间的整段正文
+    created_at INTEGER NOT NULL
+  );
+  -- 谁看过哪一条 —— 铃铛角标只数没看过的。
+  CREATE TABLE IF NOT EXISTS announcement_reads (
+    announcement_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    read_at INTEGER NOT NULL,
+    PRIMARY KEY (announcement_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_announcement_reads_user ON announcement_reads(user_id);
 `);
 
 // Add recommended + announcement + pinned columns to groups if missing
@@ -1305,6 +1320,61 @@ app.get('/api/control/jacky-messages', authRequired, requireAdmin, (req, res) =>
       created_at: r.created_at,
     })),
   });
+});
+
+// ============================================================
+// 全体通报 —— 管理员写一条，所有人的铃铛里都能看到
+// ============================================================
+// 正文按「写信」的格式拼好：正文 + 空行 + 署名 + 北京时间。
+// 服务端 TZ 就是 Asia/Shanghai（见文件头），所以这里拿到的就是北京时间。
+function announcementLetter(body, ts) {
+  const d = new Date(Number(ts));
+  const p = (n) => String(n).padStart(2, '0');
+  const date = d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 '
+    + p(d.getHours()) + ':' + p(d.getMinutes());
+  return body.trim() + '\n\n—— VVeChat官方\n' + date + '（北京时间）';
+}
+
+app.get('/api/announcements', authRequired, (req, res) => {
+  const rows = db.prepare(`
+    SELECT a.id, a.body, a.created_at,
+           CASE WHEN r.user_id IS NULL THEN 0 ELSE 1 END AS is_read
+    FROM announcements a
+    LEFT JOIN announcement_reads r ON r.announcement_id = a.id AND r.user_id = ?
+    ORDER BY a.id DESC
+    LIMIT 100
+  `).all(req.user.id);
+  res.json({ announcements: rows });
+});
+
+// 打开铃铛就算看过 —— 未读角标只留没看过的。
+app.post('/api/announcements/read', rateLimit('write'), authRequired, (req, res) => {
+  const ids = Array.isArray((req.body || {}).ids) ? (req.body.ids).map(Number).filter(Number.isFinite) : null;
+  const ts = now();
+  const ins = db.prepare(
+    'INSERT OR IGNORE INTO announcement_reads (announcement_id, user_id, read_at) VALUES (?, ?, ?)'
+  );
+  if (ids && ids.length) {
+    for (const id of ids) ins.run(id, req.user.id, ts);
+  } else {
+    const all = db.prepare('SELECT id FROM announcements').all();
+    for (const a of all) ins.run(a.id, req.user.id, ts);
+  }
+  res.json({ ok: true });
+});
+
+// 控制台「全体通报」：只有管理员 + 二次验证才能发。
+app.post('/api/control/broadcast', rateLimit('write'), authRequired, requireAdmin, requireStepUp, (req, res) => {
+  const text = String((req.body || {}).text || '').trim();
+  if (!text) return res.status(400).json({ error: '通报内容不能为空' });
+  if (text.length > 1000) return res.status(400).json({ error: '通报不超过 1000 字' });
+  const ts = now();
+  const body = announcementLetter(text, ts);
+  const info = db.prepare('INSERT INTO announcements (body, created_at) VALUES (?, ?)').run(body, ts);
+  const row = db.prepare('SELECT id, body, created_at FROM announcements WHERE id = ?').get(info.lastInsertRowid);
+  // 在线的人立刻收到铃铛提醒，离线的下次打开也能拉到。
+  try { if (io) io.emit('announcement', row); } catch (e) { console.warn('[announce] emit failed:', e.message); }
+  res.json({ ok: true, announcement: row });
 });
 
 // Delete one account and every trace of it (messages, friendships, requests).
