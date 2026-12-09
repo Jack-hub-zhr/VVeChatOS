@@ -190,6 +190,8 @@
       $('#panel').classList.remove('hidden');
       document.querySelectorAll('.topbar-right .pill').forEach(b => { b.disabled = false; });
       await load();
+      // 已发过的通报要登录之后才拉得到（刚才还没 token）。
+      loadAnnouncements();
     } catch (e) {
       msg.textContent = e.message;
     } finally {
@@ -698,8 +700,6 @@
       announceList.innerHTML = '<div class="empty-note">读取失败：' + esc(e.message) + '</div>';
     }
   }
-  loadAnnouncements();
-
   // 全体通报 —— 发给所有人，铃铛里都会收到。
   const announceBtn = $('#btn-announce');
   if (announceBtn) {
@@ -722,6 +722,7 @@
         });
         box.value = '';
         toast('已发给所有人');
+        loadAnnouncements();
         console.log('[announce]', r.announcement);
       } catch (e) {
         toast('发送失败：' + e.message);
