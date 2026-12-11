@@ -1418,6 +1418,7 @@ app.post('/api/control/purge-user/:id', rateLimit('write'), authRequired, requir
     db.prepare('DELETE FROM group_members WHERE user_id = ?').run(uid);
     db.prepare('DELETE FROM read_receipts WHERE user_id = ?').run(uid);
     db.prepare('DELETE FROM message_reactions WHERE user_id = ?').run(uid);
+    db.prepare('DELETE FROM announcement_reads WHERE user_id = ?').run(uid);
     // AI 对话也要跟着走 —— 不然删号之后 ai_chats 里还留着孤儿行
     db.prepare('DELETE FROM ai_chat_messages WHERE chat_id IN (SELECT id FROM ai_chats WHERE user_id = ?)').run(uid);
     db.prepare('DELETE FROM ai_chats WHERE user_id = ?').run(uid);
@@ -1452,6 +1453,8 @@ app.post('/api/control/format-all', rateLimit('write'), authRequired, requireAdm
       DELETE FROM ai_chat_messages;
       DELETE FROM ai_chats;
       DELETE FROM files;
+      DELETE FROM announcement_reads;
+      DELETE FROM announcements;
     `);
     const del = db.prepare('DELETE FROM users WHERE id NOT IN (?, ?, ?)');
     del.run(keepIds[0], keepIds[1], keepIds[2]);
@@ -3364,6 +3367,23 @@ app.post('/api/groups/:id/requests', rateLimit('write'), authRequired, (req, res
 });
 
 // The owner's inbox of pending applications.
+// 我能处理的全部入群申请（群主看到自己群的，管理员看到所有群的）。
+// 通知中心要一次列全 —— 逐个群去问太慢了。
+app.get('/api/groups/requests', authRequired, (req, res) => {
+  const admin = isAdmin(req.user);
+  const rows = db.prepare(`
+    SELECT r.id, r.group_id, r.user_id, r.message, r.created_at,
+           u.username, u.avatar, u.avatar_color, u.avatar_emoji,
+           g.name AS group_name, g.icon_emoji AS group_icon_emoji
+    FROM group_join_requests r
+    JOIN users u ON u.id = r.user_id
+    JOIN groups g ON g.id = r.group_id
+    WHERE r.status = 'pending' AND (g.owner_id = ? OR ? = 1)
+    ORDER BY r.created_at ASC
+  `).all(req.user.id, admin ? 1 : 0);
+  res.json({ requests: rows });
+});
+
 app.get('/api/groups/:id/requests', authRequired, (req, res) => {
   const gid = Number(req.params.id);
   const g = db.prepare('SELECT * FROM groups WHERE id = ?').get(gid);

@@ -101,6 +101,19 @@ async function main() {
     assert.ok(!after.data.announcements.some(a => a.id === id), '撤回后还能拉到这条通报');
   });
 
+  // 自检会发通报，跑完必须清掉 —— 通报是全体可见的，不能留在库里。
+  const cleanupAnnouncements = async () => {
+    try {
+      const list = await api('/api/control/announcements', { headers: { Authorization: 'Bearer ' + atok } });
+      for (const a of (list.data.announcements || [])) {
+        await api('/api/control/announcement/' + a.id, {
+          method: 'DELETE',
+          headers: { Authorization: 'Bearer ' + atok, 'X-Step-Up': stepToken },
+        });
+      }
+    } catch (e) { /* 清理失败不影响测试结论 */ }
+  };
+
   const { proc, wsUrl } = await launch({ width: 1280, height: 900 });
   try {
     const { send, close } = await connect(wsUrl);
@@ -131,19 +144,70 @@ async function main() {
     await sleep(4000);
     await ev("(function(){try{['vve:guide-chats','vve:guide-ai','vve:moment-guide-done','vve:guide-discover','vve:guide-more'].forEach(function(k){localStorage.setItem(k,'1')});}catch(e){} var g=document.querySelector('#modal-guide'); if(g) g.classList.add('hidden'); return 1})()");
 
-    await step('铃铛里有通报，角标数对，打开后变已读', async () => {
-      // 角标要在点开之前量 —— 一打开铃铛就算看过了。
+    await step('铃铛点开是整页通知中心：三层、角标数对、看完变已读', async () => {
+      // 角标要在点开之前量 —— 一打开通知中心就算看过了。
       const before = await ev("(function(){const badge=document.querySelector('#bell-badge'); return badge && !badge.classList.contains('hidden') ? badge.textContent : '0';})()");
       assert.ok(Number(before) >= 1, '点开之前角标没有计数：' + before);
       await ev("(function(){const b=document.querySelector('#btn-bell'); if(b) b.click(); return 1})()");
       await sleep(1200);
-      const d = await ev("(function(){const m=document.querySelector('#modal-bell'); const items=m?m.querySelectorAll('.notice-item'):[]; const body=items.length?items[0].querySelector('.notice-body'):null; return {open: m && !m.classList.contains('hidden'), n: items.length, text: body? body.textContent.slice(0,60):''};})()");
-      assert.ok(d.open, '铃铛没打开');
-      assert.ok(d.n >= 1, '铃铛里没有通报');
-      assert.ok(d.text.indexOf('VVeChat官方') > 0, '铃铛里的通报没有署名：' + d.text);
+      // 不是弹窗了 —— 是一整页，三层：分类 / 列表 / 详情
+      const d = await ev("(function(){const v=document.querySelector('#notice-view'); if(!v) return null; const rail=v.querySelector('.notice-rail'); const list=v.querySelector('.notice-list'); const detail=v.querySelector('.notice-detail'); const items=list?list.querySelectorAll('.notice-item'):[]; const first=items.length?items[0]:null; return {open: !v.classList.contains('hidden'), hasRail: !!rail, hasList: !!list, hasDetail: !!detail, kinds: rail?rail.querySelectorAll('.notice-rail-item').length:0, n: items.length, text: first?first.textContent.slice(0,80):'', modalGone: !document.querySelector('#modal-bell')};})()");
+      assert.ok(d, '通知中心这页不存在');
+      assert.ok(d.open, '通知中心没打开');
+      assert.ok(d.hasRail && d.hasList && d.hasDetail, '三层结构不齐：' + JSON.stringify(d));
+      assert.ok(d.kinds >= 4, '分类少于 4 个：' + d.kinds);
+      assert.ok(d.n >= 1, '列表里没有通报');
+      assert.ok(d.text.indexOf('官方通报') >= 0, '列表里的条目没有标题：' + d.text);
+      assert.ok(d.modalGone, '旧的铃铛弹窗还在');
       await sleep(900);
       const after = await ev("(function(){const badge=document.querySelector('#bell-badge'); return badge && !badge.classList.contains('hidden') ? badge.textContent : '0';})()");
       assert.equal(String(after), '0', '看完之后角标还在：' + after);
+    });
+
+    await step('通知中心：点条目出详情，切分类换列表', async () => {
+      await ev("(function(){const it=document.querySelector('#notice-list-items .notice-item'); if(it) it.click(); return 1})()");
+      await sleep(500);
+      const det = await ev("(function(){const b=document.querySelector('#notice-detail-body')||document.querySelector('.notice-detail-body'); const d=document.querySelector('#notice-detail'); return {body: b? b.textContent.slice(0,80):'', active: !!d.querySelector('.notice-item.active')};})()");
+      assert.ok(det.body.indexOf('VVeChat官方') > 0, '详情里没有通报正文：' + det.body);
+      // 切到「好友申请」分类
+      await ev("(function(){const b=document.querySelector('.notice-rail-item[data-kind=\"friend\"]'); if(b) b.click(); return 1})()");
+      await sleep(600);
+      const flt = await ev("(function(){const t=document.querySelector('#notice-list-title'); const items=document.querySelectorAll('#notice-list-items .notice-item'); return {title: t?t.textContent:'', n: items.length};})()");
+      assert.ok(flt.title.indexOf('好友申请') >= 0, '分类标题没切：' + flt.title);
+      assert.ok(flt.n === 0, '没有好友申请却列出了 ' + flt.n + ' 条');
+      // 切回全部
+      await ev("(function(){const b=document.querySelector('.notice-rail-item[data-kind=\"all\"]'); if(b) b.click(); return 1})()");
+      await sleep(500);
+      const back = await ev("(function(){const items=document.querySelectorAll('#notice-list-items .notice-item'); return items.length;})()");
+      assert.ok(back >= 1, '切回全部后列表空了');
+      // 关掉通知中心，回到原来的页面（返回键）
+      await ev("(function(){const b=document.querySelector('#notice-back'); if(b) b.click(); return 1})()");
+      await sleep(600);
+      const closed = await ev("(function(){const v=document.querySelector('#notice-view'); return v? v.classList.contains('hidden') : false;})()");
+      assert.ok(closed, '通知中心关不掉');
+    });
+
+    await step('手机端：详情打开时列表要让位，不能叠在一起', async () => {
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await sleep(900);
+      await ev("(function(){const b=document.querySelector('#btn-bell'); if(b) b.click(); return 1})()");
+      await sleep(1000);
+      await ev("(function(){const it=document.querySelector('#notice-list-items .notice-item'); if(it) it.click(); return 1})()");
+      await sleep(600);
+      // 列表必须收起 —— 之前详情是 absolute 盖上去的，底下的字会透上来叠字。
+      const m = await ev("(function(){const v=document.querySelector('#notice-view'); const l=document.querySelector('.notice-list'); const d=document.querySelector('.notice-detail'); const bk=document.querySelector('.notice-detail-back'); return {listHidden: l? getComputedStyle(l).display==='none' : true, detailShown: d? getComputedStyle(d).display!=='none' : false, hasBack: !!bk};})()");
+      assert.ok(m.listHidden, '手机端列表没收起来，详情会跟列表叠字');
+      assert.ok(m.detailShown, '手机端详情没显示出来');
+      assert.ok(m.hasBack, '手机端详情里没有返回键 —— 列表收起来后就出不来了');
+      // 点详情里的返回键要能退回列表
+      await ev("(function(){const b=document.querySelector('.notice-detail-back'); if(b) b.click(); return 1})()");
+      await sleep(500);
+      const back2 = await ev("(function(){const l=document.querySelector('.notice-list'); const v=document.querySelector('#notice-view'); return {listShown: l? getComputedStyle(l).display!=='none':false, detailOpen: v? v.classList.contains('detail-open'):false};})()");
+      assert.ok(back2.listShown && !back2.detailOpen, '点返回键没退回列表：' + JSON.stringify(back2));
+      await send('Emulation.clearDeviceMetricsOverride');
+      await sleep(600);
+      await ev("(function(){const b=document.querySelector('#notice-back'); if(b) b.click(); return 1})()");
+      await sleep(400);
     });
 
     await step('聊天输入框是 textarea：存得住换行，Shift+回车不被拦', async () => {
@@ -182,6 +246,7 @@ async function main() {
     close();
   } finally {
     proc.kill();
+    await cleanupAnnouncements();
   }
 
   console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');

@@ -11,11 +11,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20261107bh" />
+  <link rel="stylesheet" href="style.css?v=20261107bj" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
   <link rel="stylesheet" href="glass.css?v=20261107az" />
   <!-- Apple HIG 层：材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20261107bh" />
+  <link rel="stylesheet" href="hig.css?v=20261107bj" />
   <!-- Favicon：M 气泡标识。
        路径放根目录而不是 /assets/ —— Safari / 微信 / App WebView 会直接
        请求 /favicon.ico，放在 assets/ 下那个请求会 404，浏览器就沿用旧图标。
@@ -192,7 +192,7 @@
           <button id="btn-lang" class="icon-btn icon-btn-lang" title="中文 / English" data-i18n-title="lang_switch" data-i18n-aria="lang_switch">
             <span class="lang-glyph" id="lang-glyph">EN</span>
           </button>
-          <button id="btn-bell" class="icon-btn" title="好友申请" data-i18n-title="friend_requests">
+          <button id="btn-bell" class="icon-btn" title="通知中心" data-i18n-title="notice_center">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
               <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
@@ -767,7 +767,70 @@
           </div>
         </section>
       </div>
+
+      <!-- ============ 通知中心 ============
+           铃铛点开是一整个页面，不是弹窗。三层，从左到右：
+             ① notice-rail   —— 通知分类（全部 / 官方通报 / 好友申请 / 入群申请）
+             ② notice-list   —— 这一类里的条目
+             ③ notice-detail —— 选中那条的正文和处理按钮
+           跟主界面是同一套玻璃语言：三个浮层面板，中间留缝。 -->
+      <div class="notice-view hidden" id="notice-view">
+        <aside class="notice-rail" id="notice-rail">
+          <div class="notice-rail-title" data-i18n="notice_center">通知中心</div>
+          <button class="notice-rail-item active" data-kind="all" type="button">
+            <span class="notice-rail-ic" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+              </svg>
+            </span>
+            <span class="notice-rail-label" data-i18n="notice_all">全部</span>
+            <span class="notice-rail-count" id="notice-count-all"></span>
+          </button>
+          <button class="notice-rail-item" data-kind="announcement" type="button">
+            <span class="notice-rail-ic" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 11v3a1 1 0 0 0 1 1h2l4 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9.5a4 4 0 0 1 0 5"/><path d="M17.8 7a7.5 7.5 0 0 1 0 10"/>
+              </svg>
+            </span>
+            <span class="notice-rail-label" data-i18n="notice_title">官方通报</span>
+            <span class="notice-rail-count" id="notice-count-announcement"></span>
+          </button>
+          <button class="notice-rail-item" data-kind="friend" type="button">
+            <span class="notice-rail-ic" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3.4"/><path d="M17.5 11.5h5"/><path d="M20 9v5"/>
+              </svg>
+            </span>
+            <span class="notice-rail-label" data-i18n="notice_friend">好友申请</span>
+            <span class="notice-rail-count" id="notice-count-friend"></span>
+          </button>
+          <button class="notice-rail-item" data-kind="group" type="button">
+            <span class="notice-rail-ic" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3.4"/><path d="M22 11v6"/>
+              </svg>
+            </span>
+            <span class="notice-rail-label" data-i18n="notice_group">入群申请</span>
+            <span class="notice-rail-count" id="notice-count-group"></span>
+          </button>
+        </aside>
+
+        <aside class="notice-list">
+          <div class="notice-list-head">
+            <button class="icon-btn icon-btn-sm notice-back" id="notice-back" type="button" title="返回" data-i18n-title="btn_back" data-i18n-aria="btn_back">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>
+              </svg>
+            </button>
+            <div class="notice-list-title" id="notice-list-title" data-i18n="notice_all">全部</div>
+          </div>
+          <div class="notice-list-items" id="notice-list-items"></div>
+        </aside>
+
+        <section class="notice-detail" id="notice-detail"></section>
+      </div>
     </section>
+
   </main>
 
   <!-- MODAL: plus menu (search/add)
@@ -844,20 +907,6 @@
           <button type="submit" class="btn btn-primary" data-i18n="send_request">发送申请</button>
         </div>
       </form>
-    </div>
-  </div>
-
-  <!-- MODAL: friend requests -->
-  <div class="modal hidden" id="modal-bell" role="dialog">
-    <div class="modal-mask"></div>
-    <div class="modal-card">
-      <div class="modal-head">
-        <h3 data-i18n="requests_title">好友申请</h3>
-        <button class="icon-btn icon-btn-sm modal-close" data-close="modal-bell">×</button>
-      </div>
-      <div class="modal-body" id="bell-list">
-        <div class="empty-hint small"><p data-i18n="no_friend_requests">暂无好友申请</p></div>
-      </div>
     </div>
   </div>
 
@@ -1043,7 +1092,7 @@
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20261107bh'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20261107bj'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -1065,6 +1114,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20261107bh"></script>
+  <script src="app.js?v=20261107bj"></script>
 </body>
 </html>

@@ -75,8 +75,16 @@
       msg_deleted_title: '撤回这条消息？',
       empty: '暂无',
       notice_title: '官方通报',
+      notice_announcement: '官方通报',
       notice_empty: '暂无通报',
       notice_new: '有新的官方通报',
+      notice_center: '通知中心',
+      notice_all: '全部',
+      notice_friend: '好友申请',
+      notice_group: '入群申请',
+      notice_none: '这里还没有通知',
+      notice_pick_one: '左边挑一条通知看详情',
+      notice_joined: '已同意入群',
       no_friends_yet: '还没有好友',
       tap_magnifier_to_search: '点击右上角放大镜搜索',
       splash_hint: '（点击任意一处开始使用）',
@@ -548,8 +556,16 @@
       msg_deleted_title: 'Delete this message?',
       empty: 'Empty',
       notice_title: 'Official notice',
+      notice_announcement: 'Official notice',
       notice_empty: 'No notices yet',
       notice_new: 'New official notice',
+      notice_center: 'Notification centre',
+      notice_all: 'All',
+      notice_friend: 'Friend requests',
+      notice_group: 'Join requests',
+      notice_none: 'Nothing here yet',
+      notice_pick_one: 'Pick a notification to read it',
+      notice_joined: 'Let them join the group',
       no_friends_yet: 'No friends yet',
       tap_magnifier_to_search: 'Tap magnifier to search',
       splash_hint: '(Tap anywhere to start)',
@@ -969,6 +985,7 @@
     friends: [], groups: [], conversations: [],
     requests: [], unreadRequests: 0,
     announcements: [],        // 全体通报（铃铛里的官方消息）
+    groupRequests: [],       // 我能处理的入群申请
     recommended: [],
     currentChat: null, messagesByConv: {},
     online: new Set(),
@@ -1931,52 +1948,172 @@
     renderUnread();
   }
 
-  function renderBell() {
-    const list = $('#bell-list'); const badge = $('#bell-badge');
-    const pending = state.requests.filter(r => r.status==='pending');
-    const unread = state.announcements.filter(a => !a.is_read);
-    // 角标 = 没看过的通报 + 没处理的好友申请
-    const n = pending.length + unread.length;
-    if (n) { badge.classList.remove('hidden'); badge.textContent = n>99?'99+':n; }
-    else badge.classList.add('hidden');
-    if (!state.announcements.length && !pending.length) { list.innerHTML = `<div class="empty-hint small"><p>${t('empty')}</p></div>`; return; }
-    list.innerHTML = '';
-    // 官方通报排在前面
-    if (state.announcements.length) {
-      const head = document.createElement('div');
-      head.className = 'bell-head';
-      head.textContent = t('notice_title');
-      list.appendChild(head);
+  // ============================================================
+  // 通知中心 —— 铃铛点开的整页，三层：分类 / 列表 / 详情
+  // 三种通知：官方通报、好友申请、入群申请。
+  // ============================================================
+  const NOTICE_KINDS = ['all', 'announcement', 'friend', 'group'];
+  let _noticeKind = 'all';
+  let _noticeSel = null;      // 选中的那条（kind + id）
+
+  // 把三种通知摊成同一种条目，列表和详情都按它画。
+  function noticeItems(kind) {
+    const out = [];
+    if (kind === 'all' || kind === 'announcement') {
       for (const a of state.announcements) {
-        const div = document.createElement('div');
-        div.className = 'notice-item' + (a.is_read ? '' : ' unread');
-        div.innerHTML = `<div class="notice-body">${escapeHtml(a.body)}</div><div class="notice-time">${fmtTime(a.created_at)}</div>`;
-        list.appendChild(div);
+        // 标题用正文首行（像邮件的标题行），「官方通报」退成小字。
+        const first = String(a.body || '').split('\n').find(x => x.trim()) || '';
+        out.push({
+          key: 'a' + a.id, kind: 'announcement', id: a.id, unread: !a.is_read,
+          title: first,
+          sub: t('notice_title'),
+          time: a.created_at, raw: a,
+        });
       }
     }
-    if (!pending.length) return;
-    if (state.announcements.length) {
-      const head = document.createElement('div');
-      head.className = 'bell-head';
-      head.textContent = t('requests_title');
-      list.appendChild(head);
+    if (kind === 'all' || kind === 'friend') {
+      for (const r of state.requests.filter(x => x.status === 'pending')) {
+        out.push({
+          key: 'f' + r.id, kind: 'friend', id: r.id, unread: true,
+          title: r.from_username,
+          sub: t('req_want'),
+          time: r.created_at, raw: r,
+        });
+      }
     }
-    for (const r of pending) {
-      const div = document.createElement('div'); div.className='req-item';
-      // 申请行的字段叫 from_username / from_avatar —— 先摊成「用户对象」
-      // 再交给 avatarInner，否则头像会渲染成 "?"。
-      const who = { id: r.from_id, username: r.from_username, avatar: r.from_avatar,
-                    avatar_emoji: r.from_avatar_emoji, avatar_color: r.from_avatar_color };
-      div.innerHTML = `<div class="avatar sm" style="${avatarBgOf(who)}" data-user-avatar="${r.from_id}">${avatarInner(who)}</div>
-        <div class="meta"><div class="name">${escapeHtml(r.from_username)}</div>
-        <div class="sub">${t('req_want')}${fmtTime(r.created_at)}</div></div>
-        <div class="actions">
-          <button class="btn btn-danger btn-sm" data-act="reject" data-id="${r.id}">${t('btn_reject')}</button>
-          <button class="btn btn-ok btn-sm" data-act="accept" data-id="${r.id}">${t('btn_accept')}</button>
-        </div>`;
-      list.appendChild(div);
+    if (kind === 'all' || kind === 'group') {
+      for (const r of (state.groupRequests || [])) {
+        out.push({
+          key: 'g' + r.id, kind: 'group', id: r.id, unread: true,
+          title: r.username,
+          sub: (lang === 'en' ? 'wants to join ' : '申请加入「') + r.group_name + (lang === 'en' ? '' : '」'),
+          time: r.created_at, raw: r,
+        });
+      }
+    }
+    return out.sort((a, b) => (b.time || 0) - (a.time || 0));
+  }
+
+  function renderNoticeBadge() {
+    const badge = $('#bell-badge');
+    if (!badge) return;
+    const n = noticeItems('all').filter(x => x.unread).length;
+    if (n) { badge.classList.remove('hidden'); badge.textContent = n > 99 ? '99+' : n; }
+    else badge.classList.add('hidden');
+  }
+
+  function renderNoticeCenter() {
+    renderNoticeBadge();
+    const view = $('#notice-view');
+    if (!view || view.classList.contains('hidden')) return;
+    // 分类上的计数
+    const counts = {
+      all: noticeItems('all').filter(x => x.unread).length,
+      announcement: state.announcements.filter(a => !a.is_read).length,
+      friend: state.requests.filter(r => r.status === 'pending').length,
+      group: (state.groupRequests || []).length,
+    };
+    for (const k of NOTICE_KINDS) {
+      const el = $('#notice-count-' + k);
+      if (!el) continue;
+      if (counts[k]) { el.textContent = counts[k] > 99 ? '99+' : counts[k]; el.classList.add('on'); }
+      else { el.textContent = ''; el.classList.remove('on'); }
+    }
+    $$('#notice-rail .notice-rail-item').forEach(b => b.classList.toggle('active', b.dataset.kind === _noticeKind));
+    const titleEl = $('#notice-list-title');
+    if (titleEl) titleEl.textContent = t('notice_' + _noticeKind);
+
+    // 中间这一列
+    const box = $('#notice-list-items');
+    if (!box) return;
+    const items = noticeItems(_noticeKind);
+    box.innerHTML = '';
+    if (!items.length) {
+      box.innerHTML = '<div class="empty-hint small"><p>' + escapeHtml(t('notice_none')) + '</p></div>';
+      renderNoticeDetail();
+      return;
+    }
+    for (const it of items) {
+      // 用 div + role=button（跟代码库里其它可点列表行一致），
+      // button 里塞 div 是不合法的 phrasing content。
+      const div = document.createElement('div');
+      div.className = 'notice-item' + (_noticeSel && _noticeSel.key === it.key ? ' active' : '');
+      div.setAttribute('role', 'button');
+      div.setAttribute('tabindex', '0');
+      div.innerHTML = noticeIconHtml(it) +
+        '<div class="notice-item-main">' +
+          '<div class="notice-item-name">' + (it.unread ? '<span class="dot"></span>' : '') + '<span class="nm">' + escapeHtml(it.title) + '</span></div>' +
+          '<div class="notice-item-sub">' + escapeHtml(it.sub) + '</div>' +
+          '<div class="notice-item-time">' + fmtTime(it.time) + '</div>' +
+        '</div>';
+      const pick = () => {
+        _noticeSel = it;
+        $('#notice-view')?.classList.add('detail-open');
+        renderNoticeCenter();
+        renderNoticeDetail();
+      };
+      div.addEventListener('click', pick);
+      div.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+      });
+      box.appendChild(div);
     }
   }
+
+  // 通报没有真人头像 —— 用喇叭图标占位，不然会渲染成一个 "?"。
+  function noticeIconHtml(it) {
+    if (it.kind === 'announcement') {
+      return '<div class="avatar sm" style="background:var(--accent-soft);color:var(--accent)">' +
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v3a1 1 0 0 0 1 1h2l4 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9.5a4 4 0 0 1 0 5"/></svg></div>';
+    }
+    const who = noticeUser(it);
+    return '<div class="avatar sm" style="' + avatarBgOf(who) + '" data-user-avatar="' + who.id + '">' + avatarInner(who) + '</div>';
+  }
+
+  function noticeUser(it) {
+    const r = it.raw || {};
+    if (it.kind === 'friend') {
+      return { id: r.from_id, username: r.from_username, avatar: r.from_avatar,
+               avatar_emoji: r.from_avatar_emoji, avatar_color: r.from_avatar_color };
+    }
+    return { id: r.user_id, username: r.username, avatar: r.avatar,
+             avatar_emoji: r.avatar_emoji, avatar_color: r.avatar_color };
+  }
+
+  function renderNoticeDetail() {
+    const box = $('#notice-detail');
+    if (!box) return;
+    const it = _noticeSel && noticeItems(_noticeKind).find(x => x.key === _noticeSel.key);
+    if (!it) {
+      box.innerHTML = '<div class="notice-detail-empty"><div>' + escapeHtml(t('notice_pick_one')) + '</div></div>';
+      return;
+    }
+    const who = noticeUser(it);
+    // 手机上列表被收起来了，详情里自带一个返回键（桌面端 CSS 藏掉）。
+    const back = '<button class="icon-btn icon-btn-sm notice-detail-back" type="button" data-act="back" title="' + t('btn_back') + '" aria-label="' + t('btn_back') + '">' +
+      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>';
+    const head = '<div class="notice-detail-title">' + noticeIconHtml(it) +
+      '<span>' + escapeHtml(it.kind === 'announcement' ? t('notice_title') : it.title) + '</span></div>' +
+      '<div class="notice-detail-time">' + fmtTime(it.time) + '</div>';
+    if (it.kind === 'announcement') {
+      box.innerHTML = back + '<div class="notice-detail-scroll">' + head +
+        '<div class="notice-detail-body">' + escapeHtml(it.raw.body) + '</div></div>';
+      return;
+    }
+    const line = it.kind === 'friend'
+      ? t('req_want')
+      : (lang === 'en' ? 'wants to join ' : '申请加入「') + escapeHtml(it.raw.group_name || '') + (lang === 'en' ? '' : '」');
+    const msg = it.raw.message ? '<div class="notice-detail-body" style="margin-top:12px">' + escapeHtml(it.raw.message) + '</div>' : '';
+    box.innerHTML = back + '<div class="notice-detail-scroll">' + head +
+      '<div class="notice-detail-body">' + escapeHtml(line) + '</div>' + msg + '</div>' +
+      '<div class="notice-detail-actions">' +
+        '<button class="btn btn-danger" data-act="reject" data-kind="' + it.kind + '" data-id="' + it.id + '" data-gid="' + (it.raw.group_id || '') + '">' + t('btn_reject') + '</button>' +
+        '<button class="btn btn-ok" data-act="accept" data-kind="' + it.kind + '" data-id="' + it.id + '" data-gid="' + (it.raw.group_id || '') + '">' + t('btn_accept') + '</button>' +
+      '</div>';
+  }
+
+  // 旧的铃铛弹窗没了，但渲染入口还在 —— 统一走通知中心。
+  function renderBell() { renderNoticeCenter(); }
 
   // ---------- chat ----------
   async function refreshRecommended() {
@@ -5303,6 +5440,31 @@
   async function refreshGroups()  { try { state.groups  = (await api('/groups')).groups   || []; } catch { state.groups  = []; } }
   async function refreshRequests() { try { state.requests = (await api('/friend/requests')).requests || []; } catch { state.requests = []; } }
   async function refreshAnnouncements() { try { state.announcements = (await api('/announcements')).announcements || []; } catch { state.announcements = []; } }
+  async function refreshGroupRequests() { try { state.groupRequests = (await api('/groups/requests')).requests || []; } catch { state.groupRequests = []; } }
+  // 打开/关闭通知中心 —— 它是整页，不是弹窗。
+  function openNoticeCenter() {
+    const view = $('#notice-view');
+    if (!view) return;
+    view.classList.remove('hidden');
+    view.closest('.app-shell')?.classList.add('notice-open');
+    renderNoticeCenter();
+    renderNoticeDetail();
+    refreshGroupRequests().then(() => { renderNoticeCenter(); renderNoticeDetail(); });
+  }
+  function closeNoticeCenter() {
+    const v = $('#notice-view');
+    if (v) { v.classList.add('hidden'); v.classList.remove('detail-open'); }
+    v?.closest('.app-shell')?.classList.remove('notice-open');
+    _noticeSel = null;
+  }
+  // 铃铛只负责「打开」—— 顶栏和文档级委托都会响应同一次点击，
+  // 用 toggle 会被开一次关一次，白点。关闭走返回键 / ESC。
+  function toggleNoticeCenter() {
+    const view = $('#notice-view');
+    if (!view) return;
+    if (view.classList.contains('hidden')) openNoticeCenter();
+  }
+
   // 打开铃铛就算看过 —— 未读角标只留还没打开过的。
   async function markAnnouncementsRead() {
     const ids = state.announcements.filter(a => !a.is_read).map(a => a.id);
@@ -5347,6 +5509,7 @@
         refreshGroups().catch(e => console.error('groups', e)),
         refreshRequests().catch(e => console.error('requests', e)),
         refreshAnnouncements().catch(e => console.error('announcements', e)),
+        refreshGroupRequests().catch(e => console.error('groupRequests', e)),
         refreshConversations().catch(e => console.error('conversations', e)),
       ]);
       await refreshOnlineStatus();
@@ -5389,7 +5552,7 @@
   // can change while the sheet is open.
   const MOBILE_MENU_LABELS = {
     'btn-profile': 'my_profile',
-    'btn-bell': 'friend_requests',
+    'btn-bell': 'notice_center',
     'btn-plus': 'search_add',
     'btn-lang': 'lang_switch',
     'btn-logout': 'log_out',
@@ -6930,19 +7093,40 @@
     if (_bellBound) return;
     _bellBound = true;
     document.addEventListener('click', async (e) => {
-      const btn = e.target.closest('#bell-list button[data-act]');
+      const btn = e.target.closest('#notice-detail button[data-act]');
       if (!btn) return;
       e.preventDefault(); e.stopPropagation();
+      // 详情里的返回键：手机上列表被收起来了，得靠它退回列表。
+      if (btn.dataset.act === 'back') {
+        _noticeSel = null;
+        $('#notice-view')?.classList.remove('detail-open');
+        renderNoticeCenter();
+        renderNoticeDetail();
+        return;
+      }
       const id = Number(btn.dataset.id);
       const accept = btn.dataset.act === 'accept';
+      const kind = btn.dataset.kind;
+      const gid = Number(btn.dataset.gid);
       if (!id) return;
       btn.disabled = true;
       try {
-        await api('/friend/respond', { method: 'POST', body: { requestId: id, accept } });
-        state.requests = state.requests.filter(r => r.id !== id);
-        renderBell();
-        if (accept) { await refreshFriends(); await refreshConversations(); renderAll(); toast(t('friend_added')); }
-        else toast(t('rejected'));
+        if (kind === 'group') {
+          await api(`/groups/${gid}/requests/${id}`, { method: 'POST', body: { accept } });
+          state.groupRequests = (state.groupRequests || []).filter(r => r.id !== id);
+          _noticeSel = null;
+          renderNoticeCenter();
+          renderNoticeDetail();
+          toast(accept ? t('notice_joined') : t('rejected'));
+        } else {
+          await api('/friend/respond', { method: 'POST', body: { requestId: id, accept } });
+          state.requests = state.requests.filter(r => r.id !== id);
+          _noticeSel = null;
+          renderNoticeCenter();
+          renderNoticeDetail();
+          if (accept) { await refreshFriends(); await refreshConversations(); renderAll(); toast(t('friend_added')); }
+          else toast(t('rejected'));
+        }
       } catch (err) {
         toast(err.message || t('op_failed'));
         btn.disabled = false;
@@ -7233,7 +7417,7 @@
       if (btn._handled) return;     // already handled by direct listener
       // dispatch fallback
       if (btn.id === 'btn-profile') openProfileModal(state.user);
-      else if (btn.id === 'btn-bell') { renderBell(); openModal('modal-bell'); markAnnouncementsRead(); }
+      else if (btn.id === 'btn-bell') { toggleNoticeCenter(); markAnnouncementsRead(); }
       else if (btn.id === 'btn-plus') openModal('modal-plus');
       else if (btn.id === 'btn-lang') { /* has its own listener — do not toggle twice */ }
       else if (btn.id === 'btn-logout') logout();
@@ -7445,7 +7629,29 @@
     // duplicated handlers made these buttons fire twice / get swallowed.
 
     // bell
-    bindOnce($('#btn-bell'), 'click', (e) => { e.currentTarget._handled = true; renderBell(); openModal('modal-bell'); markAnnouncementsRead(); });
+    bindOnce($('#btn-bell'), 'click', (e) => { e.currentTarget._handled = true; toggleNoticeCenter(); markAnnouncementsRead(); });
+    // 通知中心：分类切换 + 返回
+    bindOnce($('#notice-rail'), 'click', (e) => {
+      const b = e.target.closest('.notice-rail-item');
+      if (!b) return;
+      _noticeKind = b.dataset.kind || 'all';
+      _noticeSel = null;
+      $('#notice-view')?.classList.remove('detail-open');
+      renderNoticeCenter();
+      renderNoticeDetail();
+    });
+    bindOnce($('#notice-back'), 'click', () => {
+      // 手机上：详情 -> 列表；桌面上：整个通知中心 -> 原来的页面
+      const view = $('#notice-view');
+      if (window.innerWidth <= MOBILE_BP && _noticeSel) {
+        _noticeSel = null;
+        view?.classList.remove('detail-open');
+        renderNoticeCenter();
+        renderNoticeDetail();
+        return;
+      }
+      closeNoticeCenter();
+    });
     // The language toggle. It shows the language you would switch TO,
     // so the label reads as an action rather than as a state.
     bindOnce($('#btn-lang'), 'click', (e) => {
@@ -7474,7 +7680,7 @@
     $$('[data-close]').forEach(el => bindOnce(el, 'click', (e) => { e.stopPropagation(); closeModal(el.dataset.close); }));
     $$('.modal-mask').forEach(el => bindOnce(el, 'click', (e) => { if (e.target === el) closeModal(el.parentElement?.id || el.closest('.modal')?.id); }));
     // ESC 关掉所有弹窗 —— 唯独「日常使用清单」不行，它必须看完。
-    bindOnce(document, 'keydown', (e) => { if (e.key === 'Escape') { $$('.modal:not(.hidden)').forEach(m => { if (m.id === 'modal-guide') return; closeModal(m.id); }); $('#emoji-picker')?.classList.add('hidden'); } });
+    bindOnce(document, 'keydown', (e) => { if (e.key === 'Escape') { $$('.modal:not(.hidden)').forEach(m => { if (m.id === 'modal-guide') return; closeModal(m.id); }); $('#emoji-picker')?.classList.add('hidden'); closeNoticeCenter(); } });
     // ULTIMATE FALLBACK: document-level delegation. If anything above
     // somehow missed (timing, duplicate listeners, etc.), this still works.
     bindOnce(document, 'click', (e) => {
