@@ -2124,7 +2124,7 @@ body.dark #modal-guide .guide-card { background: rgba(24, 30, 40, 0.94); }
 
 /* ① 分类列 */
 .notice-rail {
-  width: 148px;
+  width: 200px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -2142,6 +2142,8 @@ body.dark #modal-guide .guide-card { background: rgba(24, 30, 40, 0.94); }
 .notice-rail-title {
   font-size: 13px; font-weight: 700; color: var(--ink);
   padding: 4px 8px 10px; letter-spacing: 0.02em;
+  /* 「Notification centre」放不下就折行，但折行不能把字切开 */
+  overflow-wrap: break-word;
 }
 .notice-rail-item {
   display: flex; align-items: center; gap: 9px;
@@ -2159,16 +2161,20 @@ body.dark #modal-guide .guide-card { background: rgba(24, 30, 40, 0.94); }
 .notice-rail-item:hover { background: rgba(255, 255, 255, 0.45); color: var(--ink); }
 .notice-rail-item.active { background: var(--accent-soft); color: var(--accent); }
 body.dark .notice-rail-item:hover { background: rgba(255, 255, 255, 0.07); }
-.notice-rail-ic { display: flex; flex-shrink: 0; }
+.notice-rail-ic { display: flex; flex-shrink: 0; position: relative; }
 .notice-rail-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notice-rail-count {
-  font-size: 11px; font-weight: 700; color: #fff;
+  /* 角标叠在图标右上角 —— 放在流里会把标签宽度挤掉（英文标签本来就长） */
+  position: absolute;
+  top: -7px; right: -9px;
+  font-size: 10px; font-weight: 700; color: #fff;
   background: var(--accent);
   border-radius: 999px;
-  min-width: 18px; height: 18px;
-  padding: 0 5px;
+  min-width: 17px; height: 17px;
+  padding: 0 4px;
   display: none;
   align-items: center; justify-content: center;
+  box-shadow: 0 0 0 2px var(--hig-panel-fill);
 }
 .notice-rail-count.on { display: inline-flex; }
 

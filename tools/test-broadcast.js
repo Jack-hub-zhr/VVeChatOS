@@ -210,6 +210,22 @@ async function main() {
       await sleep(400);
     });
 
+    await step('英文状态下侧边栏分类要完整显示（不能被截断）', async () => {
+      // 英文标签比中文长得多（Friend requests / Notification centre），
+      // 侧边栏窄一点就会变成「Friend req...」—— 这里量一下有没有被裁。
+      await ev("(function(){const b=document.querySelector('#btn-lang'); if(b) b.click(); return 1})()");
+      await sleep(900);
+      const en = await ev("(function(){const l=document.querySelector('.notice-rail-label'); return l? l.textContent : '';})()");
+      assert.ok(/^(All|Official notice|Friend requests|Join requests)$/.test(en), '没切成英文：' + en);
+      const clipped = await ev("(function(){const rail=document.querySelector('.notice-rail'); if(!rail) return null; const labels=[...rail.querySelectorAll('.notice-rail-label')]; const title=rail.querySelector('.notice-rail-title'); const bad=[]; for(const l of labels){ if(l.scrollWidth > l.clientWidth + 1) bad.push(l.textContent + ' (' + l.scrollWidth + '>' + l.clientWidth + ')'); } const tr=title? title.getBoundingClientRect():null; const rr=rail.getBoundingClientRect(); return {bad: bad, titleOver: tr ? Math.round(tr.right - rr.right) : 0, titleText: title?title.textContent:''};})()");
+      assert.ok(clipped, '侧边栏没了');
+      assert.equal(clipped.bad.length, 0, '这些分类被截断了：' + clipped.bad.join(', '));
+      assert.ok(clipped.titleOver <= 1, '标题「' + clipped.titleText + '」超出侧边栏 ' + clipped.titleOver + 'px');
+      // 切回中文，别影响后面的用例
+      await ev("(function(){const b=document.querySelector('#btn-lang'); if(b) b.click(); return 1})()");
+      await sleep(900);
+    });
+
     await step('聊天输入框是 textarea：存得住换行，Shift+回车不被拦', async () => {
       const tag = await ev("(function(){const e=document.querySelector('#chat-input'); return e? e.tagName : null;})()");
       assert.equal(tag, 'TEXTAREA', '输入框仍是 ' + tag);

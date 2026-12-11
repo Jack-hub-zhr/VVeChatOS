@@ -11,11 +11,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20261107bj" />
+  <link rel="stylesheet" href="style.css?v=20261107bk" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
   <link rel="stylesheet" href="glass.css?v=20261107az" />
   <!-- Apple HIG 层：材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20261107bj" />
+  <link rel="stylesheet" href="hig.css?v=20261107bk" />
   <!-- Favicon：M 气泡标识。
        路径放根目录而不是 /assets/ —— Safari / 微信 / App WebView 会直接
        请求 /favicon.ico，放在 assets/ 下那个请求会 404，浏览器就沿用旧图标。
@@ -782,36 +782,36 @@
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
               </svg>
+              <span class="notice-rail-count" id="notice-count-all"></span>
             </span>
             <span class="notice-rail-label" data-i18n="notice_all">全部</span>
-            <span class="notice-rail-count" id="notice-count-all"></span>
           </button>
           <button class="notice-rail-item" data-kind="announcement" type="button">
             <span class="notice-rail-ic" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 11v3a1 1 0 0 0 1 1h2l4 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9.5a4 4 0 0 1 0 5"/><path d="M17.8 7a7.5 7.5 0 0 1 0 10"/>
               </svg>
+              <span class="notice-rail-count" id="notice-count-announcement"></span>
             </span>
             <span class="notice-rail-label" data-i18n="notice_title">官方通报</span>
-            <span class="notice-rail-count" id="notice-count-announcement"></span>
           </button>
           <button class="notice-rail-item" data-kind="friend" type="button">
             <span class="notice-rail-ic" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3.4"/><path d="M17.5 11.5h5"/><path d="M20 9v5"/>
               </svg>
+              <span class="notice-rail-count" id="notice-count-friend"></span>
             </span>
             <span class="notice-rail-label" data-i18n="notice_friend">好友申请</span>
-            <span class="notice-rail-count" id="notice-count-friend"></span>
           </button>
           <button class="notice-rail-item" data-kind="group" type="button">
             <span class="notice-rail-ic" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3.4"/><path d="M22 11v6"/>
               </svg>
+              <span class="notice-rail-count" id="notice-count-group"></span>
             </span>
             <span class="notice-rail-label" data-i18n="notice_group">入群申请</span>
-            <span class="notice-rail-count" id="notice-count-group"></span>
           </button>
         </aside>
 
@@ -1092,7 +1092,7 @@
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20261107bj'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20261107bk'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -1114,6 +1114,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20261107bj"></script>
+  <script src="app.js?v=20261107bk"></script>
 </body>
 </html>
