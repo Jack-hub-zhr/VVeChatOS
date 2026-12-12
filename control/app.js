@@ -700,27 +700,6 @@
       announceList.innerHTML = '<div class="empty-note">读取失败：' + esc(e.message) + '</div>';
     }
   }
-  // 通报操作窗口 —— 顶栏点「通报」打开，撰写区 + 已发列表都在里面。
-  const announceWin = $('#announce-win');
-  function openAnnounceWin() {
-    if (!announceWin) return;
-    announceWin.classList.remove('hidden');
-    loadAnnouncements();
-    $('#announce-text')?.focus();
-  }
-  function closeAnnounceWin() {
-    announceWin?.classList.add('hidden');
-  }
-  const announceOpenBtn = $('#btn-announce-open');
-  if (announceOpenBtn) announceOpenBtn.addEventListener('click', openAnnounceWin);
-  const announceCloseBtn = $('#awin-close');
-  if (announceCloseBtn) announceCloseBtn.addEventListener('click', closeAnnounceWin);
-  const announceMask = announceWin?.querySelector('.awin-mask');
-  if (announceMask) announceMask.addEventListener('click', closeAnnounceWin);
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && announceWin && !announceWin.classList.contains('hidden')) closeAnnounceWin();
-  });
-
   // 全体通报 —— 发给所有人，铃铛里都会收到。
   const announceBtn = $('#btn-announce');
   if (announceBtn) {

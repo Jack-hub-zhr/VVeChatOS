@@ -3,10 +3,10 @@
    ------------------------------------------------------------
    通报窗口是管理员唯一能对全体用户喊话的地方，坏了就是「发了没人收到」
    或者「撤不回来」。所以盯住四件事：
-     ① 顶栏有入口，点开是独立弹窗（不是仪表盘里的一张卡）
-     ② 弹窗里能写能发，正文带「VVeChat官方」署名和北京时间
+     ① 通报卡摆在仪表盘上，位置就在安全中心下面那块空白
+     ② 卡里能写能发，正文带「VVeChat官方」署名和北京时间
      ③ 已发列表能撤回
-     ④ ESC / 关闭键 / 点遮罩都能关掉
+     ④ 不残留任何通报弹窗
 
    用法: node tools/test-control-announce.js
    （需要本地 3000 端口的服务：PORT=3000 DB_FILE=/tmp/x.db node server.js）
@@ -66,20 +66,17 @@ async function main() {
     await ev("(function(){const s=(q,v)=>{const e=document.querySelector(q); if(e){e.value=v; e.dispatchEvent(new Event('input',{bubbles:true}));}}; s('#gate-user','" + ADMIN.username + "'); s('#gate-pass','" + ADMIN.password + "'); document.querySelector('#gate-go').click(); return 1})()");
     await sleep(4000);
 
-    await step('顶栏有「通报」入口，点开是独立弹窗', async () => {
-      const d = await ev("(function(){const open=document.querySelector('#btn-announce-open'); const win=document.querySelector('#announce-win'); const card=document.querySelector('.card-announce'); return {hasOpen: !!open, hasWin: !!win, oldCardGone: !card, openVisible: open? getComputedStyle(open).display!=='none':false};})()");
-      assert.ok(d.hasOpen, '顶栏没有「通报」按钮');
-      assert.ok(d.hasWin, '通报弹窗不存在');
-      assert.ok(d.oldCardGone, '仪表盘里那张内嵌通报卡还在（应该收进弹窗了）');
-      await ev("(function(){const b=document.querySelector('#btn-announce-open'); if(b) b.click(); return 1})()");
-      await sleep(900);
-      const open2 = await ev("(function(){const w=document.querySelector('#announce-win'); const t=document.querySelector('#announce-text'); const l=document.querySelector('#announce-list'); return {shown: w? !w.classList.contains('hidden'):false, hasInput: !!t, hasList: !!l};})()");
-      assert.ok(open2.shown, '点了入口弹窗没打开');
-      assert.ok(open2.hasInput, '弹窗里没有撰写框');
-      assert.ok(open2.hasList, '弹窗里没有已发列表');
+    await step('通报卡摆在仪表盘上，安全中心下面就是它', async () => {
+      const d = await ev("(function(){const card=document.querySelector('.card-announce'); const fw=document.querySelector('.card-fw'); const t=document.querySelector('#announce-text'); const l=document.querySelector('#announce-list'); if(!card||!fw) return null; const cr=card.getBoundingClientRect(); const fr=fw.getBoundingClientRect(); return {hasCard: true, hasInput: !!t, hasList: !!l, winGone: !document.querySelector('#announce-win'), belowFw: cr.top >= fr.bottom - 2, sameCol: Math.abs(cr.left - fr.left) < 4};})()");
+      assert.ok(d, '仪表盘上没有通报卡');
+      assert.ok(d.hasInput, '通报卡里没有撰写框');
+      assert.ok(d.hasList, '通报卡里没有已发列表');
+      assert.ok(d.winGone, '通报弹窗还在');
+      assert.ok(d.belowFw, '通报卡不在安全中心下面');
+      assert.ok(d.sameCol, '通报卡跟安全中心不在同一列');
     });
 
-    await step('弹窗里能写能发，正文带署名和北京时间', async () => {
+    await step('通报卡里能写能发，正文带署名和北京时间', async () => {
       const NL = String.fromCharCode(10);
       await ev("(function(){const t=document.querySelector('#announce-text'); t.value='窗口测试通报：第一行'+String.fromCharCode(10)+'第二行'; t.dispatchEvent(new Event('input',{bubbles:true})); return 1})()");
       await ev("(function(){const b=document.querySelector('#btn-announce'); if(b) b.click(); return 1})()");
@@ -91,7 +88,7 @@ async function main() {
       await ev("(function(){const p=document.querySelector('#stepup-pass'); if(p){p.value='" + ADMIN.password + "'; p.dispatchEvent(new Event('input',{bubbles:true}));} return 1})()");
       await ev("(function(){const y=document.querySelector('#stepup-yes'); if(y) y.click(); return 1})()");
       await sleep(2000);
-      const d = await ev("(function(){const w=document.querySelector('#announce-win'); const t=document.querySelector('#announce-text'); const rows=document.querySelectorAll('#announce-list .announce-row'); return {winOpen: w? !w.classList.contains('hidden'):false, cleared: t? t.value==='':false, n: rows.length, first: rows.length? rows[0].textContent.slice(0,120):''};})()");
+      const d = await ev("(function(){const t=document.querySelector('#announce-text'); const rows=document.querySelectorAll('#announce-list .announce-row'); return {cleared: t? t.value==='':false, n: rows.length, first: rows.length? rows[0].textContent.slice(0,120):''};})()");
       assert.ok(d.cleared, '发完撰写框没清空');
       assert.ok(d.n >= 1, '已发列表里没有刚发的那条');
       assert.ok(d.first.indexOf('窗口测试通报') >= 0, '列表里没有正文：' + d.first);
@@ -114,13 +111,9 @@ async function main() {
       assert.ok(n1 < n0, '撤回后通报没少：' + n0 + ' -> ' + n1);
     });
 
-    await step('ESC 能关掉弹窗', async () => {
-      await ev("(function(){const b=document.querySelector('#btn-announce-open'); if(b) b.click(); return 1})()");
-      await sleep(600);
-      await ev("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1})()");
-      await sleep(600);
-      const closed = await ev("(function(){const w=document.querySelector('#announce-win'); return w? w.classList.contains('hidden'):false;})()");
-      assert.ok(closed, 'ESC 关不掉弹窗');
+    await step('仪表盘上不残留任何通报弹窗', async () => {
+      const d = await ev("(function(){return {win: !!document.querySelector('#announce-win'), open: !!document.querySelector('#btn-announce-open'), awin: !!document.querySelector('.awin')};})()");
+      assert.ok(!d.win && !d.open && !d.awin, '还有通报弹窗的残留：' + JSON.stringify(d));
     });
 
     close();
