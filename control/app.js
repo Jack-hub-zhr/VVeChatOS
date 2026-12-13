@@ -271,6 +271,7 @@
           <span class="d">Node ${esc(d.node)} · 已运行 ${up}</span></div>
         ${keepaliveRow(d.keepalive)}
         ${d.jwt_secret_is_default ? '<div class="kv-row"><span class="k">注意</span><span class="d warn">还没设 JWT_SECRET 环境变量 —— 在 Render 里加一个随机值更安全。</span></div>' : ''}
+        ${d.data_persistent === false ? '<div class="kv-row"><span class="k">危险</span><span class="d warn">数据库在容器本地（' + esc(d.db_file) + '）—— 每部署一次，全站用户、消息和上传文件都会清空。要挂持久磁盘并把 DB_FILE 指过去（如 /var/data/vvechat.db）。</span></div>' : ''}
       `;
     } catch (e) {
       box.innerHTML = '<div class="empty-note">读取失败：' + esc(e.message) + '</div>';

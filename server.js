@@ -1192,6 +1192,10 @@ app.get('/api/control/deploy', authRequired, requireAdmin, (req, res) => {
     uptime_s: Math.round(process.uptime()),
     started_at: SERVER_STARTED_AT,
     jwt_secret_is_default: !process.env.JWT_SECRET,
+    // 数据落在容器本地还是持久磁盘？
+    // Render 的源码目录 /opt/render/project/src 是容器本地的 —— 每次部署都会
+    // 被新镜像盖掉，库和上传文件一起清空。持久磁盘要挂在别处（如 /var/data）。
+    data_persistent: !/^\/opt\/render\/project\/src(\/|$)/.test(DB_FILE),
     pepper_in_db: true,
     // 保活状态:控制台显示「有没有武装、多久 ping 一次、上次结果如何」
     keepalive: {
@@ -4786,5 +4790,10 @@ if (kaEnabled) {
 
 server.listen(PORT, () => {
   console.log(`[VVeChat] listening on http://0.0.0.0:${PORT}  (db: ${DB_FILE})`);
+  // 数据落在容器本地 = 每部署一次清空一次。日志里必须留痕，别等数据没了才发现。
+  if (/^\/opt\/render\/project\/src(\/|$)/.test(DB_FILE)) {
+    console.warn('[VVeChat] 警告：DB_FILE 在容器源码目录里（' + DB_FILE + '）—— 每次部署都会清空数据库和上传文件。');
+    console.warn('[VVeChat] 请在 Render 挂持久磁盘，并把 DB_FILE / UPLOAD_DIR 指到挂载点（如 /var/data）。');
+  }
 });
 // re-deploy trigger 2026-08-26T23:33:46Z

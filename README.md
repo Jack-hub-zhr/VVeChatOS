@@ -116,6 +116,21 @@ Render → Service → **Disk** → Create Disk
 
 不挂磁盘 = 免费实例每次重启都丢数据。
 
+**挂完还得设两个环境变量**（Service → Environment）：
+
+| 变量 | 值 |
+|------|-----|
+| `DB_FILE` | `/var/data/vvechat.db` |
+| `UPLOAD_DIR` | `/var/data/uploads` |
+
+只挂磁盘、不改环境变量没有用 —— 代码默认把库写在仓库目录里
+（`/opt/render/project/src/vvechat.db`），那是**容器本地**，每次部署都被
+新镜像盖掉，用户、消息、上传文件一起清空。
+
+怎么确认配对了：进控制台「部署与数据」，看「数据库」那一行。
+路径在 `/var/data` 开头 = 好了；在 `/opt/render/project/src` = 没配好，
+那里会标一条红色「危险」提示。服务启动日志里也会喊一声。
+
 ## 控制台
 
 同服务访问：`https://vvechat.onrender.com/control`

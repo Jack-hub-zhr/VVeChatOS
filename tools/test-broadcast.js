@@ -252,6 +252,21 @@ async function main() {
       }
     });
 
+    await step('部署接口如实报告数据是不是落在持久磁盘上', async () => {
+      // 数据写在容器本地 = 每部署一次清空一次。控制台靠这个标志标红，
+      // 这里盯着它别被改坏（比如正则写错、或者标志名对不上）。
+      const admin = await api('/api/login', { method: 'POST', body: { username: 'Jack', password: 'Zhr121005' } });
+      assert.equal(admin.status, 200, '管理员登录失败');
+      const d = await api('/api/control/deploy', { headers: { Authorization: 'Bearer ' + admin.data.token } });
+      assert.equal(d.status, 200, '读不到部署信息：' + JSON.stringify(d.data));
+      assert.ok('data_persistent' in (d.data || {}), '部署接口没返回 data_persistent 标志');
+      assert.ok(typeof d.data.data_persistent === 'boolean', 'data_persistent 不是布尔值：' + JSON.stringify(d.data.data_persistent));
+      assert.ok(typeof d.data.db_file === 'string' && d.data.db_file, '部署接口没返回 db_file');
+      // 标志必须跟路径对得上：库在源码目录里 = 不持久。
+      const inSrc = /^\/opt\/render\/project\/src(\/|$)/.test(d.data.db_file);
+      assert.equal(d.data.data_persistent, !inSrc, 'data_persistent 跟 db_file 对不上：db_file=' + d.data.db_file + ' flag=' + d.data.data_persistent);
+    });
+
     await step('聊天输入框是 textarea：存得住换行，Shift+回车不被拦', async () => {
       const tag = await ev("(function(){const e=document.querySelector('#chat-input'); return e? e.tagName : null;})()");
       assert.equal(tag, 'TEXTAREA', '输入框仍是 ' + tag);
