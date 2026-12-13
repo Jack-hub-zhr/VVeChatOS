@@ -79,4 +79,40 @@ function makeSectionSplitter(onThink, onAnswer) {
   };
 }
 
-module.exports = { makeSectionSplitter, THINK_HEAD, ANSWER_HEAD };
+// ============================================================
+// 剥掉思考段落开头的「标签行」
+// ------------------------------------------------------------
+// 模型经常在推理前面自己写一行 Reasoning: / reasoning /
+// 思考过程：之类的标签。这行对用户没有意义，而且会跟卡片
+// 自己的标题叠在一起 —— 卡片上只剩三个点，标签也得一起去掉。
+// 只看第一行：推理正文里如果真的提到 reasoning 这个词，
+// 那是内容的一部分，不该动。
+const THINK_LABELS = [
+  'reasoning', 'reasoning:', 'reasoning trace', 'thinking', 'thinking:',
+  'thought', 'thoughts', 'thought process', 'chain of thought',
+  '思考', '思考:', '思考过程', '思考过程:', '推理', '推理:', '推理过程',
+];
+
+// 去掉 markdown 的 ** * _ 和空白，只留纯文字来比对。
+function normalizeHead(line) {
+  return String(line)
+    .replace(/^[\s#*_~>\-]+/, '')
+    .replace(/[\s#*_~]+$/, '')
+    .replace(/[:：]$/, '')
+    .trim()
+    .toLowerCase();
+}
+
+// 剥掉首行的标签（如果有）。返回剩下的思考正文。
+function stripThinkLabel(text) {
+  if (typeof text !== 'string' || !text) return text;
+  const nl = text.indexOf('\n');
+  const first = nl >= 0 ? text.slice(0, nl) : text;
+  const rest = nl >= 0 ? text.slice(nl + 1) : '';
+  const head = normalizeHead(first);
+  if (!head) return text;
+  if (THINK_LABELS.includes(head)) return rest.replace(/^\s+/, '');
+  return text;
+}
+
+module.exports = { makeSectionSplitter, THINK_HEAD, ANSWER_HEAD, stripThinkLabel };

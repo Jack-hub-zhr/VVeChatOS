@@ -19,7 +19,7 @@ const { Server: SocketIOServer } = require('socket.io');
 const { createFirewall } = require('./firewall.js');
 const { realIp, realIpOf, validateChatInput, createChatRateLimiter, escapeHtml, CHAT_MAX_IMAGE } = require('./security-core.js');
 const { inKeepaliveWindow, keepaliveActive, keepaliveEnabled, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS } = require('./keepalive-window.js');
-const { makeSectionSplitter, THINK_HEAD, ANSWER_HEAD } = require('./reasoning-split.js');
+const { makeSectionSplitter, THINK_HEAD, ANSWER_HEAD, stripThinkLabel } = require('./reasoning-split.js');
 const crypto = require('crypto');
 const authCrypto = require('./auth-crypto.js');
 
@@ -2153,7 +2153,9 @@ function relayStream(res, upstreamBody, source, opts) {
 
     // 没有独立思考通道的源：模型自己写两段，我们拆开（见 reasoning-split.js）。
     const splitter = o.splitSections ? makeSectionSplitter(
-      (think) => {
+      (raw) => {
+        // 剥掉模型自己写的 Reasoning: / 思考过程： 之类的标签行。
+        const think = stripThinkLabel(raw);
         if (o.onReasoning) { try { o.onReasoning(think); } catch (_) {} }
         write({ type: 'reasoning', text: think });
       },

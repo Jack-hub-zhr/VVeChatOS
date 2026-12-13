@@ -5787,6 +5787,26 @@
   }
 
   function aiLogEl() { return $('#ai-log'); }
+  // 模型有时候会在推理前面自己写一行 "Reasoning:" / "思考过程："。
+  // 卡片上只剩三个点了，这种标签行只会碍眼 —— 把它去掉。
+  // 只看第一行：正文里提到的 reasoning 是内容的一部分，不动。
+  const AI_THINK_LABELS = [
+    'reasoning', 'reasoning:', 'reasoning trace', 'thinking', 'thinking:',
+    'thought', 'thoughts', 'thought process', 'chain of thought',
+    '思考', '思考:', '思考过程', '思考过程:', '推理', '推理:', '推理过程',
+  ];
+  function aiStripThinkLabel(text) {
+    if (typeof text !== 'string' || !text) return text;
+    const nl = text.indexOf('\n');
+    const first = nl >= 0 ? text.slice(0, nl) : text;
+    const rest = nl >= 0 ? text.slice(nl + 1) : '';
+    const head = first.replace(/^[\s#*_~>\-]+/, '').replace(/[\s#*_~]+$/, '')
+      .replace(/[:：]$/, '').trim().toLowerCase();
+    if (!head) return text;
+    if (AI_THINK_LABELS.includes(head)) return rest.replace(/^\s+/, '');
+    return text;
+  }
+
 
   // ---------- auto-scroll that yields to the reader ----------
   // While the model streams, the transcript grows. Forcing the view to the
@@ -5827,7 +5847,6 @@
     if (kind === 'think') {
       row.innerHTML = `<div class="ai-think-head">
           <span class="ai-think-dots"><i></i><i></i><i></i></span>
-          <span class="ai-think-title">思考过程</span>
         </div>
         <div class="ai-think-body"></div>`;
     } else if (kind === 'user') {
@@ -5847,8 +5866,6 @@
     const row = $('.ai-row.think');
     if (!row || row.classList.contains('think-done')) return;
     row.classList.add('think-done');
-    const title = row.querySelector('.ai-think-title');
-    if (title) title.textContent = t('thinking_process');
   }
 
   // Type text into an element one character at a time.
@@ -6110,12 +6127,10 @@
           if (m.reasoning) {
             const row = aiAppendBlock('think');
             const body = row && row.querySelector('.ai-think-body');
-            const title = row && row.querySelector('.ai-think-title');
-            if (title) title.textContent = t('thinking_process');
             // A trace that is already finished must not look like it is
             // still going: freeze the three dots.
             if (row) row.classList.add('think-done');
-            if (body) body.textContent = m.reasoning;
+            if (body) body.textContent = aiStripThinkLabel(m.reasoning);
           }
           const row = aiAppendBlock('bot');
           const b = row && row.querySelector('.ai-bubble');
@@ -6416,7 +6431,7 @@
             // The trace is written as it arrives. It must NOT be typed out
             // again when the stream ends — that printed the whole trace
             // twice.
-            if (thinkBody) thinkBody.textContent = reasoning.replace(/\s+$/, '');
+            if (thinkBody) thinkBody.textContent = aiStripThinkLabel(reasoning).replace(/\s+$/, '');
             aiAutoScroll();
           } else if (j.type === 'delta') {
             answer += j.text || '';
