@@ -305,7 +305,7 @@
       pref_lang: '语言',
       pref_lang_desc: '界面语言',
       pref_about: '关于',
-      pref_about_desc: 'VVeChat OS 1（Beta）',
+      pref_about_desc: 'VVeChat OS1（Beta）',
       pref_about_credit: '550C 主题移植自 yannicksong0106/dsh-550c-boot（MIT）',
       list_unread: '未读消息',
       list_no_unread: '没有未读消息',
@@ -784,7 +784,7 @@
       pref_lang: 'Language',
       pref_lang_desc: 'Interface language',
       pref_about: 'About',
-      pref_about_desc: 'VVeChat OS 1（Beta）',
+      pref_about_desc: 'VVeChat OS1（Beta）',
       pref_about_credit: 'The 550C theme is ported from yannicksong0106/dsh-550c-boot (MIT)',
       list_unread: 'Unread',
       list_no_unread: 'Nothing unread',
@@ -2863,7 +2863,7 @@
     const vd = $('#pref-version-desc');
     if (vd) {
       const v = (window.__VV_ASSET_V || '').replace(/^\D+/, '');
-      vd.textContent = v ? ('VVeChat OS 1（Beta）· ' + v) : 'VVeChat OS 1（Beta）';
+      vd.textContent = v ? ('VVeChat OS1（Beta）· ' + v) : 'VVeChat OS1（Beta）';
     }
   }
 

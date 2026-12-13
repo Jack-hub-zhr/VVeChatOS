@@ -114,7 +114,7 @@ const rnd = () => Math.random().toString(36).slice(2, 8);
   ok('英文映射里有「内容太长」', /"内容太长":\s*"Content is too long"/.test(src));
 
   // ---------- ⑤ 设置里没有 OS1 胶囊 ----------
-  ok('设置页版本行没有 beta-tag 胶囊', await ev(`(()=>{const rows=[...document.querySelectorAll('#pref-panel .more-row, .more-row')];const r=rows.find(x=>/VVeChat OS 1/.test(x.textContent||''));return r? (r.querySelector('.beta-tag')?'has-badge':'no-badge') : 'no-row';})()`) === 'no-badge');
+  ok('设置页版本行没有 beta-tag 胶囊', await ev(`(()=>{const rows=[...document.querySelectorAll('#pref-panel .more-row, .more-row')];const r=rows.find(x=>/VVeChat OS1/.test(x.textContent||''));return r? (r.querySelector('.beta-tag')?'has-badge':'no-badge') : 'no-row';})()`) === 'no-badge');
 
   // ---------- ① socket 监听不重复 ----------
   const before = await ev(`(window.__sock ? window.__sock.listenerCount('message:new') : -1)`);
