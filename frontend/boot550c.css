@@ -353,11 +353,11 @@ body.dark.theme-550c .search:focus-within {
   background: rgba(232, 160, 32, .07);
   border-color: rgba(232, 160, 32, .40);
 }
-body.dark.theme-550c .chat-composer input[type="text"] {
+body.dark.theme-550c .chat-composer #chat-input {
   background: rgba(5, 4, 3, .60);
   border-color: rgba(232, 160, 32, .16);
 }
-body.dark.theme-550c .chat-composer input[type="text"]:focus {
+body.dark.theme-550c .chat-composer #chat-input:focus {
   border-color: rgba(232, 160, 32, .40);
 }
 body.dark.theme-550c .field textarea {
@@ -471,7 +471,7 @@ body.dark.theme-550c .brand-mark {
 }
 body.dark.theme-550c .field textarea:focus,
 body.dark.theme-550c .search:focus-within,
-body.dark.theme-550c .chat-composer input[type="text"]:focus {
+body.dark.theme-550c .chat-composer #chat-input:focus {
   border-color: rgba(232, 160, 32, .45);
   box-shadow: 0 0 0 4px rgba(232, 160, 32, .08);
 }

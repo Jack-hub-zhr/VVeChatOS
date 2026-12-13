@@ -226,6 +226,32 @@ async function main() {
       await sleep(900);
     });
 
+    await step('聊天输入框在浅色/深色下都有正确的配色（选择器没失配）', async () => {
+      // 聊天输入框从 <input type="text"> 改成 textarea 之后，
+      // 样式里如果还写 input[type="text"]，深色那套就全失效了
+      // （底色还是浅色的、文字却是深色的）。这里量实际计算样式。
+      const probe = "(function(){const e=document.querySelector('#chat-input'); if(!e) return null; const s=getComputedStyle(e); const ph=getComputedStyle(e,'::placeholder'); return {bg:s.backgroundColor, color:s.color, ph:ph.color};})()";
+      const light = await ev(probe);
+      assert.ok(light, '找不到聊天输入框');
+      assert.ok(light.bg.indexOf('255, 255, 255') >= 0, '浅色模式底色不对：' + light.bg);
+      await ev("(function(){document.body.classList.add('dark'); return 1})()");
+      await sleep(700);
+      const dark = await ev(probe);
+      assert.ok(dark.bg.indexOf('255, 255, 255, 0.12') >= 0, '深色模式底色不对（选择器可能失配了）：' + dark.bg);
+      assert.ok(dark.ph === 'rgb(148, 163, 184)', '深色模式 placeholder 不对：' + dark.ph);
+      await ev("(function(){document.body.classList.remove('dark'); return 1})()");
+      await sleep(600);
+      // 选择器本身也别再写回 input[type="text"] —— 在 Node 侧查源文件，
+      // 在页面里翻 cssRules 要处理跨域样式表和转义，太脆。
+      const fs2 = require('fs');
+      const path2 = require('path');
+      const root2 = path2.join(__dirname, '..');
+      for (const f of ['frontend/style.css', 'frontend/boot550c.css']) {
+        const txt = fs2.readFileSync(path2.join(root2, f), 'utf8');
+        assert.ok(txt.indexOf('.chat-composer input[type=') < 0, f + ' 里还有 .chat-composer input[type=...] 这种对 textarea 失效的选择器');
+      }
+    });
+
     await step('聊天输入框是 textarea：存得住换行，Shift+回车不被拦', async () => {
       const tag = await ev("(function(){const e=document.querySelector('#chat-input'); return e? e.tagName : null;})()");
       assert.equal(tag, 'TEXTAREA', '输入框仍是 ' + tag);

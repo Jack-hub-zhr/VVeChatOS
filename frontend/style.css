@@ -2975,7 +2975,7 @@ body.dark .theme-menu { background: rgba(20, 24, 32, 0.92); border-color: rgba(2
   .msg-row .msg-meta { font-size: 11px; gap: 4px; }
   /* Mobile chat composer */
   .chat-composer { padding: 6px 8px 8px; gap: 6px; }
-  .chat-composer input[type="text"] { padding: 8px 12px; font-size: 13px; }
+  .chat-composer #chat-input { padding: 8px 12px; font-size: 13px; }
   .chat-composer .btn-primary { padding: 8px 14px; font-size: 13px; }
   .composer-row { gap: 4px; }
   .reply-preview, .img-preview { padding: 6px 8px; font-size: 12px; }
@@ -3015,7 +3015,7 @@ body.dark .field textarea {
 }
 body.dark .field input::placeholder,
 body.dark .field textarea::placeholder { color: #94a3b8; }
-body.dark .chat-composer input[type="text"]::placeholder { color: #94a3b8; }
+body.dark .chat-composer #chat-input::placeholder { color: #94a3b8; }
 body.dark .search input::placeholder { color: #94a3b8; }
 body.dark input::placeholder, body.dark textarea::placeholder { color: #94a3b8; }
 body.dark .field input:focus,
@@ -3055,12 +3055,12 @@ body.dark .composer-row .mention-btn {
   box-shadow: none;
   color: var(--muted-2);
 }
-body.dark .chat-composer input[type="text"] {
+body.dark .chat-composer #chat-input {
   background: rgba(255, 255, 255, 0.12);
   border-color: rgba(255, 255, 255, 0.16);
   color: var(--ink);
 }
-body.dark .chat-composer input[type="text"]:focus {
+body.dark .chat-composer #chat-input:focus {
   background: rgba(255, 255, 255, 0.20);
   border-color: rgba(96, 165, 250, 0.40);
 }
@@ -4915,7 +4915,7 @@ body.dark .mobile-menu-scrim { background: rgba(0, 0, 0, 0.34); }
      than 16px. That is why typing in the chat box used to blow the
      layout up and leave you staring at a cropped corner of it. ---- */
   input, textarea, select, .contenteditable { font-size: 16px !important; }
-  .chat-composer input[type="text"] { padding: 9px 13px; }
+  .chat-composer #chat-input { padding: 9px 13px; }
   .search input { padding: 7px 11px; }
   .auth-card .field input { padding: 10px 13px; }
   .ai-composer textarea { line-height: 1.4; }
