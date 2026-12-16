@@ -6144,8 +6144,14 @@
     const list = lang === 'en' ? AI_GREETINGS_EN : AI_GREETINGS_ZH;
     return list[Math.floor(Math.random() * list.length)];
   }
+  // 欢迎区里那个「接入免费模型密钥」的按钮。
+  // 欢迎区会被重建好几次（首次渲染、换对话），所以按钮要跟着一起重建；
+  // 点击用事件委托挂在常驻的 #ai-view 上 —— 见 ensureAiPanelBound。
+  function aiSetupBtnHtml() {
+    return '<button type="button" class="ai-setup-btn" id="ai-setup-btn">' + escapeHtml(t('ai_setup_key')) + '</button>';
+  }
   function aiWelcomeHtml() {
-    return '<div class="ai-welcome"><p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p></div>';
+    return '<div class="ai-welcome"><p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p>' + aiSetupBtnHtml() + '</div>';
   }
   // 手机版的顶栏显示当前对话的名字(照 P1),桌面版还是「Qwen」。
   function aiUpdateHeadTitle() {
@@ -6263,9 +6269,7 @@
       if (!msgs.length) {
         const w = document.createElement('div');
         w.className = 'ai-welcome';
-        w.innerHTML = '<p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p>' +
-          // 密钥配置按钮：换对话时欢迎区会整个重建，按钮得跟着重建。
-          '<button type="button" class="ai-setup-btn" id="ai-setup-btn">' + escapeHtml(t('ai_setup_key')) + '</button>';
+        w.innerHTML = '<p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p>' + aiSetupBtnHtml();
         if (log) { const old = log.querySelector('.ai-welcome'); if (old) old.remove(); log.appendChild(w); }
       }
       if (log) aiAutoScroll(true);
