@@ -80,31 +80,41 @@ AI 面板接的**全部是通义千问（Qwen）模型**，走多家免费额度
 
 #### 想换更快的模型？
 
-界面里不再提供密钥输入框，**用环境变量配置**（Render → Service → Environment）：
+**管理员可以在 AI 面板里直接粘密钥**（AI 页 →「接入免费模型密钥」）。
+密钥写进数据库，**粘上就生效，不用重新部署**；Cloudflare 还要额外填一个账号 ID。
+
+想换环境变量配置也行（Render → Service → Environment，优先级高于界面配置）：
 
 | Key | 说明 |
 |---|---|
 | `RELAY_SILICONFLOW_KEY` | SiliconFlow，`Qwen/Qwen3-8B` 永久免费 |
-| `RELAY_MODELSCOPE_KEY` | 魔搭 ModelScope 免费推理 |
-| `RELAY_GROQ_KEY` | Groq，`qwen3-32b` 极快 |
-| `RELAY_CEREBRAS_KEY` | Cerebras，约 2600 tok/s |
+| `RELAY_MODELSCOPE_KEY` | 魔搭 ModelScope 免费推理（额度每天自动刷新） |
+| `RELAY_GROQ_KEY` | Groq，`qwen3-32b` 极快，14400 次/天 |
+| `RELAY_CEREBRAS_KEY` | Cerebras，约 2600 tok/s，100 万 token/天 |
+| `RELAY_ZHIPU_KEY` | 智谱 GLM，GLM-4.7-Flash 等免费模型长期可用 |
+| `RELAY_QINIU_KEY` | 七牛云 Conatus，每日 1 亿 Token（北京时间 00:00 重置） |
+| `CLOUDFLARE_API_KEY` + `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Workers AI，每天 10000 Neurons |
+| `RELAY_NVIDIA_KEY` | NVIDIA NIM，注册送 1000 credits |
+| `RELAY_OPENROUTER_KEY` | OpenRouter 免费模型，每天 50 次 |
 | `DASHSCOPE_API_KEY` | 阿里百炼官方（联网搜索 + 思考档位） |
 | `TAVILY_API_KEY` | 搜索质量增强（可选） |
 
 拿到 key 的地方：<https://cloud.siliconflow.cn>、<https://modelscope.cn>、
-<https://console.groq.com/keys>、<https://cloud.cerebras.ai>、<https://bailian.console.aliyun.com>
+<https://console.groq.com/keys>、<https://cloud.cerebras.ai>、<https://open.bigmodel.cn>、
+<https://portal.qiniu.com>、<https://dash.cloudflare.com>、<https://build.nvidia.com>、
+<https://openrouter.ai>、<https://bailian.console.aliyun.com>
 
-密钥也可以由管理员直接调 `POST /api/ai/config`（`{"source":"siliconflow","key":"..."}`）写进数据库，
-同样**立即生效，不用重新部署**。
+某个源的额度用完了不用管 —— 服务端会把它冷却掉，自动换下一个能用的源。
+
+密钥也可以由管理员直接调 `POST /api/ai/config`（`{"source":"siliconflow","key":"..."}`）写进数据库。
+Cloudflare 的账号 ID 用 `{"source":"cloudflare:account_id","key":"..."}` 单独存。
 
 - 前端回答按 **每字符 0.1 秒** 逐字输出
 - 上游回传 `reasoning` / `reasoning_content` 时把思考过程单独放进「思考过程」卡片
 - 等待首个 token 时显示一行「正在思考…」
 - `GET /api/ai/status` 查询模型清单与可用状态（不泄露 key），`POST /api/ai/config` 保存（仅管理员）
 
-环境变量方式也支持（优先级高于界面配置）：
-`RELAY_SILICONFLOW_KEY` / `RELAY_MODELSCOPE_KEY` / `RELAY_GROQ_KEY` /
-`RELAY_CEREBRAS_KEY` / `DASHSCOPE_API_KEY` / `TAVILY_API_KEY`。
+环境变量方式也支持（优先级高于界面配置）：见上表的 Key 一列。
 
 
 ### 持久磁盘（重要）
