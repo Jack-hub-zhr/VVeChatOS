@@ -20,7 +20,8 @@ const { launch, connect, sleep } = require('./cdp.js');
 const BASE = process.env.BASE || 'http://127.0.0.1:3000';
 const USER = 'r15user';
 const PASS = 'R15Pass123';
-const ADMIN = { u: 'Jack', p: 'Zhr121005' };
+// 管理员口令不写进仓库 —— 跑之前用 VV_ADMIN_PASS=xxx node tools/test-round15.js 传进来
+const ADMIN = { u: 'Jack', p: process.env.VV_ADMIN_PASS || '' };
 const SHOTS = '/workspace/shots/round15';
 fs.mkdirSync(SHOTS, { recursive: true });
 
@@ -242,12 +243,45 @@ async function main() {
     await shot('05-emoji-ipad');
     await ev("(()=>{const b=document.querySelector('#modal-avatar-picker [data-close]'); if(b) b.click(); return 1})()");
 
+    console.log('\n[4b] AI 密钥配置入口（管理员）');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send('Page.navigate', { url: BASE + '/' });
+    await sleep(3000);
+    await ev("(()=>{const s=document.querySelector('#hello-splash'); if(s) s.click(); return 1})()");
+    await sleep(600);
+    await ev("(()=>{const p=document.querySelector('#lang-pick [data-lang=zh]'); if(p) p.click(); return 1})()");
+    await sleep(700);
+    await ev("(()=>{const s=(q,v)=>{const e=document.querySelector(q); if(e){e.value=v; e.dispatchEvent(new Event('input',{bubbles:true}));}}; s('#auth-username','" + ADMIN.u + "'); s('#auth-password','" + ADMIN.p + "'); document.querySelector('#auth-submit').click(); return 1})()");
+    await sleep(4200);
+    for (let i = 0; i < 8; i++) { await ev("(()=>{const b=document.querySelector('#guide-next'); if(b&&!document.querySelector('#modal-guide').classList.contains('hidden')) b.click(); return 1})()"); await sleep(200); }
+    await click('.side-nav-item[data-pane="ai"]', 2600);
+    await step('管理员能看到「接入免费模型密钥」入口', async () => {
+      const d = await ev("(()=>{const b=document.querySelector('#ai-setup-btn'); if(!b) return {none:1}; const r=b.getBoundingClientRect(); return {vis:r.width>0&&r.height>0, hidden:b.classList.contains('hidden'), disabled:b.disabled};})()");
+      assert.ok(!d.none, '没有 #ai-setup-btn');
+      assert.ok(d.vis && !d.hidden, '按钮不可见');
+      assert.ok(!d.disabled, '按钮是禁用的');
+    });
+    await step('点开能列出全部源，Cloudflare 还要 Account ID', async () => {
+      await click('#ai-setup-btn', 1300);
+      const d = await ev("(()=>{const m=document.querySelector('#modal-ai-setup'); if(!m) return {none:1}; return {open:true, keys:m.querySelectorAll('input[id^=ai-key-]').length, cfKey:!!m.querySelector('#ai-key-cloudflare'), cf:!!m.querySelector('#ai-extra-cloudflare')};})()");
+      assert.ok(d.open, '弹窗没打开');
+      assert.ok(d.keys >= 13, '源只有 ' + d.keys + ' 个');
+      assert.ok(d.cfKey, '没有 Cloudflare 的密钥输入框');
+      assert.ok(d.cf, '没有 Cloudflare 的 Account ID 输入框');
+    });
+    await shot('07-ai-setup');
+
     close();
   } finally {
     proc.kill();
   }
 
   console.log('\n[4] 免费源池（后端接口）');
+  if (!ADMIN.p) {
+    console.log('  · 跳过管理员相关检查（没给 VV_ADMIN_PASS）');
+    console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');
+    process.exit(fail ? 1 : 0);
+  }
   const admin = await api('/api/login', jbody({ username: ADMIN.u, password: ADMIN.p }));
   assert.equal(admin.status, 200, '管理员登录失败');
   const at = admin.data.token;

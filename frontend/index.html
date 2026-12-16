@@ -11,11 +11,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20261107bm" />
+  <link rel="stylesheet" href="style.css?v=20261107bn" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
   <link rel="stylesheet" href="glass.css?v=20261107az" />
   <!-- Apple HIG 层：材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20261107bm" />
+  <link rel="stylesheet" href="hig.css?v=20261107bn" />
   <!-- Favicon：M 气泡标识。
        路径放根目录而不是 /assets/ —— Safari / 微信 / App WebView 会直接
        请求 /favicon.ico，放在 assets/ 下那个请求会 404，浏览器就沿用旧图标。
@@ -621,6 +621,10 @@
             <div class="ai-log" id="ai-log">
               <div class="ai-welcome">
                 <p class="ai-welcome-title" data-i18n="ai_welcome">有什么可以帮你？</p>
+                <!-- 管理员在这里接入各个免费源的密钥。存在服务端，粘上就生效，
+                     不用重新部署。10-25 那次重构把它删掉改成了环境变量，
+                     但源池扩到 13 个之后，逐个改 Dashboard 太麻烦 —— 加回来。 -->
+                <button type="button" class="ai-setup-btn" id="ai-setup-btn" data-i18n="ai_setup_key">接入免费模型密钥</button>
               </div>
             </div>
             <form class="ai-composer" id="ai-form">
@@ -1101,7 +1105,7 @@
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20261107bm'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20261107bn'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -1123,6 +1127,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20261107bm"></script>
+  <script src="app.js?v=20261107bn"></script>
 </body>
 </html>

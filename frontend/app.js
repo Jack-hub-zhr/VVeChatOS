@@ -6263,7 +6263,9 @@
       if (!msgs.length) {
         const w = document.createElement('div');
         w.className = 'ai-welcome';
-        w.innerHTML = '<p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p>';
+        w.innerHTML = '<p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p>' +
+          // 密钥配置按钮：换对话时欢迎区会整个重建，按钮得跟着重建。
+          '<button type="button" class="ai-setup-btn" id="ai-setup-btn">' + escapeHtml(t('ai_setup_key')) + '</button>';
         if (log) { const old = log.querySelector('.ai-welcome'); if (old) old.remove(); log.appendChild(w); }
       }
       if (log) aiAutoScroll(true);
@@ -6332,7 +6334,9 @@
       if (setup) {
         const admin = isJack();
         const missing = models.some((m) => !m.ready);
-        setup.classList.toggle('hidden', !missing);
+        // 管理员一直能看见这个入口 —— 源随时要增删、密钥随时要换，
+        // 不能因为「都配满了」就找不着地方改。
+        setup.classList.toggle('hidden', !missing && !admin);
         setup.textContent = admin ? t('ai_setup_key') : t('ai_setup_ask_admin');
         setup.disabled = !admin;
         setup.title = admin ? t('ai_setup_hint') : t('ai_setup_admin_only');
@@ -6346,13 +6350,14 @@
   // Admin-only: paste a relay key in the UI. Stored server-side, so it takes
   // effect immediately with no redeploy.
   function aiOpenSetup() {
+    if (!isJack()) { toast(t('ai_setup_admin_only')); return; }
     const providers = state.aiProviders || [];
     const rows = providers.map((p) => `
       <label class="ai-provider">
         <span class="ai-provider-name">${escapeHtml(aiProviderText(p, 'label'))}${p.hasKey ? ' · ' + t('configured') : ''}</span>
         <span class="ai-provider-note">${escapeHtml(aiProviderText(p, 'note'))}</span>
         <input type="text" id="ai-key-${escapeHtml(p.id)}" placeholder="${p.needKey ? t('paste_key_ph') : t('no_key_needed')}" autocomplete="off" ${p.needKey ? '' : 'disabled'} />
-        ${p.extraField === 'account_id' ? '<input type="text" id="ai-extra-${escapeHtml(p.id)}" class="ai-extra-input" placeholder="' + escapeHtml(lang === 'en' ? 'Cloudflare Account ID' : 'Cloudflare 账号 ID') + '" value="' + escapeHtml(p.extraValue || '') + '" autocomplete="off" />' : ''}
+        ${p.extraField === 'account_id' ? '<input type="text" id="ai-extra-' + escapeHtml(p.id) + '" class="ai-extra-input" placeholder="' + escapeHtml(lang === 'en' ? 'Cloudflare Account ID' : 'Cloudflare 账号 ID') + '" value="' + escapeHtml(p.extraValue || '') + '" autocomplete="off" />' : ''}
       </label>`).join('');
     const dlg = document.createElement('div');
     dlg.className = 'modal';
@@ -6901,10 +6906,14 @@
     // their listeners went with them. The model always reasons (the server
     // side decides), and the panel shows the trace when one arrives.
 
-    const setupBtn = $('#ai-setup-btn');
-    if (setupBtn && !setupBtn.__bound) {
-      setupBtn.__bound = true;
-      setupBtn.addEventListener('click', () => aiOpenSetup());
+    // 密钥配置按钮：欢迎区每次换对话都会重建，元素换了就没法直接绑 ——
+    // 所以事件挂在一直存在的 ai-view 上，靠委托。重建多少次都还能点。
+    const aiView = $('#ai-view');
+    if (aiView && !aiView.__setupBound) {
+      aiView.__setupBound = true;
+      aiView.addEventListener('click', (e) => {
+        if (e.target.closest('#ai-setup-btn')) aiOpenSetup();
+      });
     }
 
     // The send button doubles as the STOP button while the model works.
