@@ -79,6 +79,7 @@
       notice_empty: '暂无通报',
       notice_new: '有新的官方通报',
       notice_center: '通知中心',
+      guide_open: '使用说明',
       notice_all: '全部',
       notice_friend: '好友申请',
       notice_group: '入群申请',
@@ -560,6 +561,7 @@
       notice_empty: 'No notices yet',
       notice_new: 'New official notice',
       notice_center: 'Notification centre',
+      guide_open: 'Help',
       notice_all: 'All',
       notice_friend: 'Friend requests',
       notice_group: 'Join requests',
@@ -3999,15 +4001,17 @@
   // ------------------------------------------------------------
   // 两种来源:官方配色图(assets/covers/cov-0X.jpg) 或 用户自己上传的照片。
   // 官方图是静态资源,直接给 URL;照片存在服务端,给的是 data URL。
+  // color = 封面的主色，用来给整个日常页面上一层同色的雾。
+  // 官方图是固定的，主色直接写死；用户自己传的那张要现采样（见 extractCoverColor）。
   const COVER_PRESETS = [
-    { id: 'cov-01', url: '/assets/covers/cover-01-midnight.jpg' },
-    { id: 'cov-02', url: '/assets/covers/cover-02-sunset.jpg' },
-    { id: 'cov-03', url: '/assets/covers/cover-03-mint.jpg' },
-    { id: 'cov-04', url: '/assets/covers/cover-04-graphite.jpg' },
-    { id: 'cov-05', url: '/assets/covers/cover-05-aurora.jpg' },
-    { id: 'cov-06', url: '/assets/covers/cover-06-sky.jpg' },
+    { id: 'cov-01', url: '/assets/covers/cover-01-midnight.jpg', color: '#19386e' },
+    { id: 'cov-02', url: '/assets/covers/cover-02-sunset.jpg', color: '#75395a' },
+    { id: 'cov-03', url: '/assets/covers/cover-03-mint.jpg', color: '#226866' },
+    { id: 'cov-04', url: '/assets/covers/cover-04-graphite.jpg', color: '#454c5a' },
+    { id: 'cov-05', url: '/assets/covers/cover-05-aurora.jpg', color: '#503a76' },
+    { id: 'cov-06', url: '/assets/covers/cover-06-sky.jpg', color: '#486484' },
   ];
-  const COVER = { cover_id: '', photo: '', picked: '' };
+  const COVER = { cover_id: '', photo: '', picked: '', color: '' };
 
   // 用户没选过封面 ⇒ 从官方图里替他挑一张当默认,别留一块灰渐变。
   // 用 user id 当种子:同一个人每次进来都是同一张(不会一刷新就换),
@@ -4019,20 +4023,87 @@
     return COVER_PRESETS[h % COVER_PRESETS.length].id;
   }
 
+  // 从图片里取主色 —— 缩成 16x16 采样，取出现最多的那一档的均值。
+  // 不取「平均色」是因为那样会被大片高光/暗角带偏。
+  function extractCoverColor(src, cb) {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => {
+      try {
+        const N = 16;
+        const c = document.createElement('canvas');
+        c.width = N; c.height = N;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(im, 0, 0, N, N);
+        const d = ctx.getImageData(0, 0, N, N).data;
+        const buckets = {};
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          const k = (r >> 4) + ',' + (g >> 4) + ',' + (b >> 4);
+          (buckets[k] = buckets[k] || []).push([r, g, b]);
+        }
+        let best = null, bestN = 0;
+        for (const k in buckets) if (buckets[k].length > bestN) { bestN = buckets[k].length; best = buckets[k]; }
+        if (!best || !best.length) return cb('');
+        let r = 0, g = 0, b = 0;
+        for (const p of best) { r += p[0]; g += p[1]; b += p[2]; }
+        r = Math.round(r / best.length); g = Math.round(g / best.length); b = Math.round(b / best.length);
+        const hex = (n) => ('0' + Math.max(0, Math.min(255, n)).toString(16)).slice(-2);
+        cb('#' + hex(r) + hex(g) + hex(b));
+      } catch (_) { cb(''); }
+    };
+    im.onerror = () => cb('');
+    im.src = src;
+  }
+
+  // 把封面主色铺到整个日常页面：玻璃层染上同色，糊一层薄雾。
+  // 颜色很淡 —— 要的是「页面跟着封面走」，不是「页面被封面染色」。
+  // rgba 在 JS 里算好再写进 CSS 变量（不用 color-mix，旧 Safari 不认）。
+  function applyCoverTint(color) {
+    const view = $('#moment-view');
+    if (!view) return;
+    COVER.color = color || '';
+    if (!color) {
+      view.classList.remove('tinted');
+      return;
+    }
+    const m = /^#?([0-9a-f]{6})$/i.exec(color);
+    if (!m) { view.classList.remove('tinted'); return; }
+    const n = parseInt(m[1], 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const rgba = (a) => 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+    view.style.setProperty('--cover-tint', color);
+    view.style.setProperty('--cover-tint-a', rgba(0.22));  // 页面底
+    view.style.setProperty('--cover-tint-b', rgba(0.07));  // 动态卡片
+    view.style.setProperty('--cover-tint-c', rgba(0.13));  // 选中态
+    view.style.setProperty('--cover-tint-d', rgba(0.20));  // 描边
+    view.classList.add('tinted');
+  }
+
   function applyCover() {
     const img = $('#moment-cover-img');
     if (!img) return;
     let src = '';
+    let preset = null;
     if (COVER.photo) src = COVER.photo;
     else if (COVER.cover_id) {
-      const p = COVER_PRESETS.find(x => x.id === COVER.cover_id);
-      if (p) src = p.url;
+      preset = COVER_PRESETS.find(x => x.id === COVER.cover_id);
+      if (preset) src = preset.url;
     }
-    if (!src) { img.classList.add('hidden'); return; }
+    if (!src) { img.classList.add('hidden'); applyCoverTint(''); return; }
     // 同一个 src 不重复赋值 —— 重新赋一次会让浏览器把整张图再解码一遍，
     // 自传封面（几 MB 的 data URL）特别明显。
     if (img.dataset.src !== src) { img.dataset.src = src; img.src = src; }
     img.classList.remove('hidden');
+    // 官方图主色写死；用户自己传的那张要现采样。
+    if (preset) {
+      applyCoverTint(preset.color);
+    } else if (COVER.photo) {
+      const key = 'color:' + COVER.photo.length + ':' + COVER.photo.slice(-24);
+      if (COVER.tintKey === key && COVER.color) return;
+      COVER.tintKey = key;
+      extractCoverColor(COVER.photo, (c) => applyCoverTint(c));
+    }
   }
 
   async function loadCover() {
@@ -4412,6 +4483,15 @@
   };
   let _guidePage = 'chats';
   let _guideIdx = 0;
+  // 手动打开时先停在「挑一页」这一步；自动弹出时直接进那一页。
+  let _guidePick = false;
+  const GUIDE_TABS = [
+    { page: 'chats', zh: '聊天', en: 'Chat' },
+    { page: 'ai', zh: '助手', en: 'Assistant' },
+    { page: 'moment', zh: '日常', en: 'Moments' },
+    { page: 'discover', zh: '发现', en: 'Discover' },
+    { page: 'more', zh: '设置', en: 'Settings' },
+  ];
   function guideSeen(page) {
     try { return localStorage.getItem(GUIDE_KEYS[page]) === '1'; } catch (_) { return false; }
   }
@@ -4420,9 +4500,35 @@
     const modal = $('#modal-guide');
     if (modal && modal.classList.contains('hidden')) return;
     const slides = GUIDES[_guidePage] || [];
-    const slide = slides[_guideIdx];
     const body = $('#guide-body');
-    if (!body || !slide) return;
+    const tabsEl = $('#guide-tabs');
+    if (!body) return;
+    if (tabsEl) {
+      if (_guidePick) {
+        tabsEl.classList.remove('hidden');
+        tabsEl.innerHTML = GUIDE_TABS.map(g =>
+          '<button type="button" class="guide-tab' + (g.page === _guidePage ? ' on' : '') + '" data-guide-page="' + g.page + '">' +
+          escapeHtml(lang === 'en' ? g.en : g.zh) + '</button>').join('');
+      } else {
+        tabsEl.classList.add('hidden');
+        tabsEl.innerHTML = '';
+      }
+    }
+    if (_guidePick) {
+      body.innerHTML = '<div class="guide-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+        (GUIDE_ICONS.chat) + '</svg></div>' +
+        '<h3 class="guide-title">' + escapeHtml(lang === 'en' ? 'Pick a page' : '挑一页') + '</h3>' +
+        '<p class="guide-text">' + escapeHtml(lang === 'en' ? 'Which page do you want to read about?' : '想看哪一页的使用说明？') + '</p>';
+      const dots = $('#guide-dots');
+      if (dots) dots.innerHTML = '';
+      const step = $('#guide-step');
+      if (step) step.textContent = '';
+      const next = $('#guide-next');
+      if (next) next.textContent = lang === 'en' ? 'Start reading' : '开始看';
+      return;
+    }
+    const slide = slides[_guideIdx];
+    if (!slide) return;
     const txt = lang === 'en' ? slide.en : slide.zh;
     const icon = GUIDE_ICONS[slide.i] || GUIDE_ICONS.chat;
     body.innerHTML =
@@ -4448,20 +4554,25 @@
     if (!GUIDES[page] || guideSeen(page)) return;
     _guidePage = page;
     _guideIdx = 0;
+    _guidePick = false;
     openModal('modal-guide');
     renderGuide();
   }
-  // 把「看过」的记录清掉，重新弹一遍说明（设置页里那个入口用）。
+  // 手动打开说明 —— 给了页码就直接讲那一页；
+  // 没给（设置页入口）就停在「挑一页」让用户选。
+  // 不清「看过」的记录：顶栏点一次「?」不该让别的页面的说明重新弹出来。
   function replayGuide(page) {
-    try { Object.keys(GUIDE_KEYS).forEach((k) => localStorage.removeItem(GUIDE_KEYS[k])); } catch (_) {}
-    _guidePage = page;
+    _guidePage = page || 'chats';
     _guideIdx = 0;
+    _guidePick = !page;
     openModal('modal-guide');
     renderGuide();
   }
   function bindGuide() {
     const next = $('#guide-next');
     if (next) next.addEventListener('click', () => {
+      // 在「挑一页」这一步 -> 进入当前选中页的说明
+      if (_guidePick) { _guidePick = false; _guideIdx = 0; renderGuide(); return; }
       const slides = GUIDES[_guidePage] || [];
       if (_guideIdx < slides.length - 1) {
         _guideIdx++;
@@ -4470,6 +4581,16 @@
       }
       try { localStorage.setItem(GUIDE_KEYS[_guidePage], '1'); } catch (_) {}
       closeModal('modal-guide');
+    });
+    // 页签：点哪页讲哪页
+    const tabs = $('#guide-tabs');
+    if (tabs) tabs.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-guide-page]');
+      if (!b) return;
+      _guidePage = b.dataset.guidePage;
+      _guideIdx = 0;
+      _guidePick = false;
+      renderGuide();
     });
   }
 
@@ -5552,6 +5673,7 @@
   // can change while the sheet is open.
   const MOBILE_MENU_LABELS = {
     'btn-profile': 'my_profile',
+    'btn-guide': 'guide_open',
     'btn-bell': 'notice_center',
     'btn-plus': 'search_add',
     'btn-lang': 'lang_switch',
@@ -6230,6 +6352,7 @@
         <span class="ai-provider-name">${escapeHtml(aiProviderText(p, 'label'))}${p.hasKey ? ' · ' + t('configured') : ''}</span>
         <span class="ai-provider-note">${escapeHtml(aiProviderText(p, 'note'))}</span>
         <input type="text" id="ai-key-${escapeHtml(p.id)}" placeholder="${p.needKey ? t('paste_key_ph') : t('no_key_needed')}" autocomplete="off" ${p.needKey ? '' : 'disabled'} />
+        ${p.extraField === 'account_id' ? '<input type="text" id="ai-extra-${escapeHtml(p.id)}" class="ai-extra-input" placeholder="' + escapeHtml(lang === 'en' ? 'Cloudflare Account ID' : 'Cloudflare 账号 ID') + '" value="' + escapeHtml(p.extraValue || '') + '" autocomplete="off" />' : ''}
       </label>`).join('');
     const dlg = document.createElement('div');
     dlg.className = 'modal';
@@ -6272,13 +6395,26 @@
       for (const src of ids) {
         const input = dlg.querySelector('#ai-key-' + src);
         const val = input ? input.value.trim() : '';
-        if (!val) continue;
-        try {
-          await api('/ai/config', { method: 'POST', body: { source: src, key: val } });
-          saved++;
-        } catch (e) {
-          msg.textContent = e.message;
-          return;
+        if (val) {
+          try {
+            await api('/ai/config', { method: 'POST', body: { source: src, key: val } });
+            saved++;
+          } catch (e) {
+            msg.textContent = e.message;
+            return;
+          }
+        }
+        // Cloudflare 还要 Account ID —— 跟密钥分开存。
+        const extra = dlg.querySelector('#ai-extra-' + src);
+        const extraVal = extra ? extra.value.trim() : '';
+        if (extraVal) {
+          try {
+            await api('/ai/config', { method: 'POST', body: { source: src + ':account_id', key: extraVal } });
+            saved++;
+          } catch (e) {
+            msg.textContent = e.message;
+            return;
+          }
         }
       }
       if (!saved) { msg.textContent = t('need_one_key'); return; }
@@ -7361,10 +7497,19 @@
       bindOnce(prefDiscover, 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     }
 
+    // 顶栏「?」：随时重看当前这一页的说明。
+    const guideBtn = $('#btn-guide');
+    if (guideBtn) {
+      bindOnce(guideBtn, 'click', () => {
+        const cur = $('.side-nav-item.active');
+        replayGuide(cur && cur.dataset.pane ? cur.dataset.pane : 'chats');
+      });
+    }
+
     // 设置页里「重看一遍各页说明」：清掉看过的记录，重新弹说明。
     const prefGuide = $('#pref-guide-row');
     if (prefGuide) {
-      const go = () => replayGuide('more');
+      const go = () => replayGuide();
       bindOnce(prefGuide, 'click', go);
       bindOnce(prefGuide, 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     }

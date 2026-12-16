@@ -685,13 +685,13 @@ async function assistantAnswer(question, context, kind) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 45000);
-      const resp = await fetch(provider.base + provider.path, {
+      const resp = await fetch(aiProviderUrl(entry.provider), {
         method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal
       });
       clearTimeout(timer);
       if (!resp.ok || !resp.body) {
         console.warn('[VVeChat] assistant: ' + entry.id + ' returned ' + resp.status);
-        if (resp.status === 429) aiSourceCooledDown(entry.id, Number(resp.headers.get('retry-after')) || 0);
+        if (resp.status === 429) aiSourceCooledDown(entry.id, Number(resp.headers.get('retry-after')) || 0, true);
         continue;
       }
 
@@ -1713,6 +1713,60 @@ const QWEN_PROVIDERS = {
     env: ['DASHSCOPE_API_KEY', 'RELAY_DASHSCOPE_KEY'],
     note: '通义千问官方，新用户有免费额度；支持联网搜索与思考档位',
     noteEn: 'The official Tongyi Qianwen endpoint — free credit for new users, web search and thinking levels'
+  },
+  // --- 下面几个都是「额度每天自动回来」的源 ---
+  // 额度用完只是这个源被拒绝，不会自动转付费 —— 所以必须能随时切走。
+  zhipu: {
+    label: '智谱 GLM',
+    labelEn: 'Zhipu GLM',
+    base: 'https://open.bigmodel.cn/api/paas/v4',
+    path: '/chat/completions',
+    needKey: true,
+    env: ['ZHIPU_API_KEY', 'RELAY_ZHIPU_KEY'],
+    note: 'GLM-4.7-Flash 等免费模型长期可用；新用户赠 2000 万 tokens',
+    noteEn: 'GLM-4.7-Flash and friends stay free; new accounts get 20M tokens'
+  },
+  qiniu: {
+    label: '七牛云 Conatus',
+    labelEn: 'Qiniu Conatus',
+    base: 'https://api.qnaigc.com/v1',
+    path: '/chat/completions',
+    needKey: true,
+    env: ['QINIU_API_KEY', 'RELAY_QINIU_KEY'],
+    note: '每日 1 亿 Token，北京时间 00:00 重置（额度用完直接拒，不扣余额）',
+    noteEn: '100M tokens a day, reset at 00:00 Beijing time (rejects when spent, never bills you)'
+  },
+  cloudflare: {
+    label: 'Cloudflare Workers AI',
+    labelEn: 'Cloudflare Workers AI',
+    base: 'https://api.cloudflare.com/client/v4/accounts',
+    path: '/ai/v1/chat/completions',
+    needKey: true,
+    env: ['CLOUDFLARE_API_KEY', 'CF_API_TOKEN', 'RELAY_CLOUDFLARE_KEY'],
+    // 路径里要带账号 ID —— 换账号就换路径，单独记一个变量。
+    accountId: true,
+    note: '每天 10000 Neurons；端点要带你的 Account ID',
+    noteEn: '10,000 neurons a day; the endpoint needs your Account ID'
+  },
+  nvidia: {
+    label: 'NVIDIA NIM',
+    labelEn: 'NVIDIA NIM',
+    base: 'https://integrate.api.nvidia.com/v1',
+    path: '/chat/completions',
+    needKey: true,
+    env: ['NVIDIA_API_KEY', 'RELAY_NVIDIA_KEY'],
+    note: '注册送 1000 credits（可申请到 5000），100+ 模型 OpenAI 兼容',
+    noteEn: '1,000 credits on signup (5,000 on request); 100+ OpenAI-compatible models'
+  },
+  openrouter: {
+    label: 'OpenRouter 免费模型',
+    labelEn: 'OpenRouter Free',
+    base: 'https://openrouter.ai/api/v1',
+    path: '/chat/completions',
+    needKey: true,
+    env: ['OPENROUTER_API_KEY', 'RELAY_OPENROUTER_KEY'],
+    note: '免费模型每天 50 次；充值 10 美元提到 1000 次/天',
+    noteEn: 'Free models: 50 requests a day, or 1,000 after a $10 top-up'
   }
 };
 
@@ -1751,7 +1805,15 @@ const QWEN_MODELS = [
   { id: 'ds-qwen3-max', provider: 'dashscope', model: 'qwen3-max', label: 'Qwen3-Max', tag: '百炼官方', desc: '官方最强，支持思考档位 + 联网搜索', thinking: 'budget', search: 'provider' },
   { id: 'ds-qwen-plus', provider: 'dashscope', model: 'qwen-plus', label: 'Qwen-Plus', tag: '百炼官方', desc: '官方均衡版，支持联网搜索', thinking: 'none', search: 'provider' },
   { id: 'ds-qwen-turbo', provider: 'dashscope', model: 'qwen-turbo', label: 'Qwen-Turbo', tag: '百炼官方', desc: '官方极速版，支持联网搜索', thinking: 'none', search: 'provider' },
-  { id: 'ds-qwen-flash', provider: 'dashscope', model: 'qwen-flash', label: 'Qwen-Flash', tag: '百炼官方', desc: '官方轻量版，最省额度', thinking: 'none', search: 'provider' }
+  { id: 'ds-qwen-flash', provider: 'dashscope', model: 'qwen-flash', label: 'Qwen-Flash', tag: '百炼官方', desc: '官方轻量版，最省额度', thinking: 'none', search: 'provider' },
+  // --- 额度每天自动回来的源（额度用完就换下一个，不用等） ---
+  { id: 'zp-glm-4-7-flash', provider: 'zhipu', model: 'glm-4.7-flash', label: 'GLM-4.7 Flash', tag: '智谱', desc: '免费模型长期可用', thinking: 'none', search: 'client' },
+  { id: 'qn-conatus', provider: 'qiniu', model: 'qiniu/conatus-free', label: 'Conatus Free', tag: '七牛云', desc: '每日 1 亿 Token 00:00 重置', thinking: 'always', search: 'client' },
+  { id: 'cf-qwen3-8-27b', provider: 'cloudflare', model: '@cf/qwen/qwen3.8-27b', label: 'Qwen3.8 27B', tag: 'Cloudflare', desc: '每日 10000 Neurons', thinking: 'none', search: 'client' },
+  { id: 'cf-glm-4-7-flash', provider: 'cloudflare', model: '@cf/zai-org/glm-4.7-flash', label: 'GLM-4.7 Flash', tag: 'Cloudflare', desc: '每日 10000 Neurons', thinking: 'none', search: 'client' },
+  { id: 'nv-deepseek-v4', provider: 'nvidia', model: 'deepseek-ai/deepseek-v4', label: 'DeepSeek V4', tag: 'NVIDIA', desc: 'NIM 免费 credits', thinking: 'none', search: 'client' },
+  { id: 'nv-qwen3-32b', provider: 'nvidia', model: 'qwen/qwen3-32b', label: 'Qwen3 32B', tag: 'NVIDIA', desc: 'NIM 免费 credits', thinking: 'none', search: 'client' },
+  { id: 'or-qwen3-32b', provider: 'openrouter', model: 'qwen/qwen3-32b:free', label: 'Qwen3 32B', tag: 'OpenRouter', desc: '免费模型每天 50 次', thinking: 'none', search: 'client' }
 ];
 
 // 上游超时：免费端点偶尔连上了却不出声，必须自己先放弃。
@@ -1779,10 +1841,27 @@ function aiProviderKey(pid) {
   return String(aiConfigGet('ai_key_' + pid) || '').trim();
 }
 
+// Cloudflare 的端点里要带 Account ID：
+//   https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1/chat/completions
+// 账号 ID 从环境变量或控制台配置拿；没有就这个源用不了。
+function aiAccountId() {
+  const v = process.env.CLOUDFLARE_ACCOUNT_ID || aiConfigGet('ai_cf_account_id') || '';
+  return String(v).trim();
+}
+
+// 拼上游 URL。Cloudflare 要把账号 ID 插在 base 和 path 中间。
+function aiProviderUrl(pid) {
+  const p = QWEN_PROVIDERS[pid];
+  if (!p) return '';
+  if (p.accountId) return p.base + '/' + aiAccountId() + (p.path || '');
+  return p.base + (p.path || '/chat/completions');
+}
+
 // A provider is usable when it needs no key, or when a key is present.
 function aiProviderReady(pid) {
   const p = QWEN_PROVIDERS[pid];
   if (!p) return false;
+  if (p.accountId && !aiAccountId()) return false;
   return !p.needKey || !!aiProviderKey(pid);
 }
 
@@ -1814,7 +1893,12 @@ function aiModelCatalog() {
 // 干等没有意义 —— 配额要等到重置日才回来。
 // 所以记住它：后面的请求直接跳过这个源，别让每个请求都先撞一次墙。
 const AI_COOLDOWN = new Map();          // source id -> 恢复的时间戳
+// 冷却上限。原来 30 分钟是按「分钟级限流」定的，但七牛/魔搭/智谱这类
+// 是按天重置的额度 —— 只等 30 分钟再试就是白试，直接撞同一堵墙。
+// 所以额度类失败（429 且带 retry-after 的秒数很大）按 retry-after 走，
+// 最长等 6 小时；其余仍按 30 分钟封顶。
 const AI_COOLDOWN_MAX_MS = 30 * 60 * 1000;
+const AI_QUOTA_COOLDOWN_MAX_MS = 6 * 60 * 60 * 1000;
 
 function aiSourceCooling(id) {
   const until = AI_COOLDOWN.get(id) || 0;
@@ -1822,8 +1906,12 @@ function aiSourceCooling(id) {
   if (until <= Date.now()) { AI_COOLDOWN.delete(id); return false; }
   return true;
 }
-function aiSourceCooledDown(id, retryAfterSec) {
-  const ms = Math.min(Math.max(Number(retryAfterSec) * 1000, 30 * 1000), AI_COOLDOWN_MAX_MS);
+function aiSourceCooledDown(id, retryAfterSec, isQuota) {
+  // 额度类失败（429 且上游给了很长的 retry-after）说明「今天这个源没额度了」，
+  // 半小时后再去撞同一堵墙没意义 —— 按上游说的等，最长 6 小时。
+  // 分钟级限流照旧 30 分钟封顶。
+  const cap = isQuota ? AI_QUOTA_COOLDOWN_MAX_MS : AI_COOLDOWN_MAX_MS;
+  const ms = Math.min(Math.max(Number(retryAfterSec) * 1000, 30 * 1000), cap);
   AI_COOLDOWN.set(id, Date.now() + ms);
 }
 
@@ -2462,7 +2550,7 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
         const headers = { 'Content-Type': 'application/json' };
         if (key) headers['Authorization'] = `Bearer ${key}`;
         const body = buildQwenBody(entry, { messages, thinking: wantThink, level: thinkLevel, search: nativeSearch });
-        const url = `${provider.base}${provider.path || '/chat/completions'}`;
+        const url = aiProviderUrl(entry.provider);
         // A free endpoint can accept the connection and then go quiet.
         // The abort signal makes sure such a request cannot hang forever.
         ac = new AbortController();
@@ -2476,8 +2564,10 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
           const retryAfter = Number(upstream.headers.get('retry-after')) || 0;
           const quotaHit = /429|quota|RATE_LIMIT|rate limit/i.test(upstream.status + txt);
           errors.push(`${entry.label}: HTTP ${upstream.status} ${summarizeUpstreamError(txt)}`);
-          if (quotaHit) aiSourceCooledDown(entry.id, retryAfter);
-          if (!quotaHit || attempt === MAX_ATTEMPTS) break;
+          // 额度用完 = 今天这个源没了。冷却拉长（别半小时后再撞同一堵墙），
+          // 并且立刻换下一个源 —— 额度类不重试，白等。
+          if (quotaHit) aiSourceCooledDown(entry.id, retryAfter, true);
+          if (quotaHit || attempt === MAX_ATTEMPTS) break;
           // retry-after 很大 = 配额要等到重置日才回来,再试也是白试。
           // 干等 8 秒 × 3 次只会把一次回复拖成一分钟 —— 直接换下一个源。
           if (retryAfter > 30) break;
@@ -2643,7 +2733,10 @@ app.get('/api/ai/status', authRequired, (req, res) => {
       noteEn: QWEN_PROVIDERS[pid].noteEn || QWEN_PROVIDERS[pid].note,
       needKey: QWEN_PROVIDERS[pid].needKey,
       ready: aiProviderReady(pid),
-      hasKey: !!aiProviderKey(pid)
+      hasKey: !!aiProviderKey(pid),
+      // Cloudflare 除了 key 还要 Account ID —— 前端据此多画一个输入框。
+      extraField: QWEN_PROVIDERS[pid].accountId ? 'account_id' : '',
+      extraValue: QWEN_PROVIDERS[pid].accountId ? aiAccountId() : ''
     }))
   });
 });
@@ -2790,14 +2883,21 @@ app.delete('/api/ai/chats/:id', rateLimit('write'), authRequired, (req, res) => 
 // no redeploy and no environment-variable editing is needed.
 app.post('/api/ai/config', rateLimit('write'), authRequired, requireAdmin, (req, res) => {
   const { source, key } = req.body || {};
+  // '<provider>:account_id' —— Cloudflare 的 Account ID，跟密钥分开存。
+  const isAccountId = typeof source === 'string' && source.endsWith(':account_id');
+  const base = isAccountId ? source.slice(0, -':account_id'.length) : source;
   const allowed = Object.keys(QWEN_PROVIDERS).concat(['tavily']);
-  if (!allowed.includes(source)) return res.status(400).json({ error: '未知的源' });
+  if (!allowed.includes(base)) return res.status(400).json({ error: '未知的源' });
+  if (isAccountId && !QWEN_PROVIDERS[base].accountId) {
+    return res.status(400).json({ error: '这个源不需要额外字段' });
+  }
+  const field = isAccountId ? 'ai_cf_account_id' : ('ai_key_' + base);
   if (key === null || key === '') {
-    aiConfigSet('ai_key_' + source, '');
+    aiConfigSet(field, '');
   } else {
     const k = String(key).trim();
     if (k.length < 8 || k.length > 300) return res.status(400).json({ error: '密钥格式不正确' });
-    aiConfigSet('ai_key_' + source, k);
+    aiConfigSet(field, k);
   }
   res.json({ ok: true, models: aiModelCatalog() });
 });

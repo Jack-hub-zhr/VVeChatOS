@@ -11,11 +11,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20261107bl" />
+  <link rel="stylesheet" href="style.css?v=20261107bm" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
   <link rel="stylesheet" href="glass.css?v=20261107az" />
   <!-- Apple HIG 层：材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20261107bl" />
+  <link rel="stylesheet" href="hig.css?v=20261107bm" />
   <!-- Favicon：M 气泡标识。
        路径放根目录而不是 /assets/ —— Safari / 微信 / App WebView 会直接
        请求 /favicon.ico，放在 assets/ 下那个请求会 404，浏览器就沿用旧图标。
@@ -111,6 +111,8 @@
        没有关闭按钮、没有遮罩退出 —— 只能一页页看完，看完一次就记住。 -->
   <div class="modal hidden" id="modal-guide" role="dialog" aria-modal="true">
     <div class="modal-card guide-card">
+      <!-- 手动打开时先选一页（自动弹出时直接进那一页，不显示这排页签） -->
+      <div class="guide-tabs hidden" id="guide-tabs"></div>
       <div class="guide-body" id="guide-body"></div>
       <div class="guide-dots" id="guide-dots"></div>
       <div class="modal-actions guide-actions">
@@ -198,6 +200,13 @@
               <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
             </svg>
             <span id="bell-badge" class="badge hidden">0</span>
+          </button>
+          <button id="btn-guide" class="icon-btn" title="使用说明" data-i18n-title="guide_open">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M9.4 9a2.7 2.7 0 1 1 3.8 2.5c-.8.4-1.2 1-1.2 1.9"/>
+              <line x1="12" y1="17" x2="12" y2="17"/>
+            </svg>
           </button>
           <button id="btn-plus" class="icon-btn icon-btn-accent" title="搜索 / 添加" data-i18n-title="search_add">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -526,7 +535,7 @@
               <div class="more-row pref-guide-row" id="pref-guide-row" role="button" tabindex="0">
                 <span class="more-row-main">
                   <span class="more-row-title" data-i18n="pref_guide_title">重看一遍各页说明</span>
-                  <span class="more-row-desc" data-i18n="pref_guide_desc">清掉「看过」的记录，重新弹出五个页面的使用说明</span>
+                  <span class="more-row-desc" data-i18n="pref_guide_desc">挑一页，重新看一遍它的使用说明</span>
                 </span>
                 <span class="more-row-trailing">
                   <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -1092,7 +1101,7 @@
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20261107bl'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20261107bm'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -1114,6 +1123,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20261107bl"></script>
+  <script src="app.js?v=20261107bm"></script>
 </body>
 </html>
