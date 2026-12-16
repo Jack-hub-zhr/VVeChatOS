@@ -664,48 +664,101 @@
   // ---------------- actions ----------------
   $('#btn-refresh').addEventListener('click', load);
 
-  // 已发过的通报 —— 可以撤回。
+  // 已发过的通报 —— 列表点一条，右侧详情里看全文和撤回。
   const announceList = $('#announce-list');
+  const announceDetail = $('#announce-detail');
+  const announceCount = $('#announce-count');
+  let announceItems = [];
+  let announcePicked = null;
+
+  function announceTime(ts) {
+    const d = new Date(Number(ts) || 0);
+    if (!ts || isNaN(d.getTime())) return '';
+    return d.toLocaleString('zh-CN', {
+      timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+  }
+
+  function renderAnnounceList() {
+    if (!announceList) return;
+    announceList.innerHTML = '';
+    if (!announceItems.length) {
+      announceList.appendChild(el('div', { class: 'empty-note' }, '还没有发过通报'));
+      return;
+    }
+    for (const a of announceItems) {
+      // 列表只给一行摘要（正文第一行），全文在详情层里
+      const head = String(a.body || '').split('\n')[0];
+      announceList.appendChild(el('button', {
+        type: 'button',
+        class: 'announce-row' + (String(a.id) === String(announcePicked) ? ' active' : ''),
+        onclick: () => { announcePicked = a.id; renderAnnounceList(); renderAnnounceDetail(); },
+      },
+        el('div', { class: 'announce-row-body' }, head),
+        el('div', { class: 'announce-row-time' }, announceTime(a.created_at))
+      ));
+    }
+  }
+
+  function renderAnnounceDetail() {
+    if (!announceDetail) return;
+    const a = announceItems.find(x => String(x.id) === String(announcePicked));
+    announceDetail.innerHTML = '';
+    if (!a) {
+      announceDetail.appendChild(el('div', { class: 'empty-note' }, '点中间那栏的一条，看全文和撤回'));
+      return;
+    }
+    announceDetail.appendChild(el('div', { class: 'announce-detail-time' }, announceTime(a.created_at)));
+    announceDetail.appendChild(el('div', { class: 'announce-detail-body' }, a.body));
+    announceDetail.appendChild(el('button', {
+      class: 'btn btn-sm btn-danger',
+      onclick: async () => {
+        if (!await askConfirm('撤回通报', '撤回后所有人的铃铛里就看不到这条了。确定吗？', '撤回')) return;
+        try {
+          if (!await ensureStepUp()) return;
+          await api('/api/control/announcement/' + a.id, {
+            method: 'DELETE', headers: { 'X-Step-Up': stepUpToken },
+          });
+          toast('已撤回');
+          announcePicked = null;
+          await loadAnnouncements();
+        } catch (e) {
+          toast('撤回失败：' + e.message);
+        }
+      },
+    }, '撤回这条'));
+  }
+
   async function loadAnnouncements() {
     if (!announceList) return;
     try {
       const r = await api('/api/control/announcements');
-      announceList.innerHTML = '';
-      if (!r.announcements || !r.announcements.length) {
-        announceList.innerHTML = '<div class="empty-note">还没有发过通报</div>';
-        return;
+      announceItems = (r && r.announcements) || [];
+      if (announceCount) announceCount.textContent = String(announceItems.length);
+      if (announcePicked != null && !announceItems.some(x => String(x.id) === String(announcePicked))) {
+        announcePicked = null;   // 刚撤回的那条已经不在列表里了
       }
-      for (const a of r.announcements) {
-        const row = el('div', { class: 'announce-row' },
-          el('div', { class: 'announce-row-body' }, a.body),
-          el('button', {
-            class: 'btn btn-sm btn-danger', title: '撤回这条通报',
-            onclick: async () => {
-              if (!await askConfirm('撤回通报', '撤回后所有人的铃铛里就看不到这条了。确定吗？', '撤回')) return;
-              try {
-                if (!await ensureStepUp()) return;
-                await api('/api/control/announcement/' + a.id, {
-                  method: 'DELETE', headers: { 'X-Step-Up': stepUpToken },
-                });
-                toast('已撤回');
-                await loadAnnouncements();
-              } catch (e) {
-                toast('撤回失败：' + e.message);
-              }
-            },
-          }, '撤回')
-        );
-        announceList.appendChild(row);
-      }
+      renderAnnounceList();
+      renderAnnounceDetail();
     } catch (e) {
       announceList.innerHTML = '<div class="empty-note">读取失败：' + esc(e.message) + '</div>';
     }
   }
+  // 写通报的框 + 字数 —— 写的时候就知道还剩多少。
+  const announceBox = $('#announce-text');
+  const announceLen = $('#announce-len');
+  if (announceBox && announceLen) {
+    const updLen = () => { announceLen.textContent = (announceBox.value || '').length + ' / 1000'; };
+    announceBox.addEventListener('input', updLen);
+    updLen();
+  }
+
   // 全体通报 —— 发给所有人，铃铛里都会收到。
   const announceBtn = $('#btn-announce');
   if (announceBtn) {
     announceBtn.addEventListener('click', async () => {
-      const box = $('#announce-text');
+      const box = announceBox;
       const text = (box.value || '').trim();
       if (!text) { toast('通报内容不能为空'); box.focus(); return; }
       const ok = await askConfirm(
@@ -722,8 +775,15 @@
           headers: { 'X-Step-Up': stepUpToken },
         });
         box.value = '';
+        if (announceLen) announceLen.textContent = '0 / 1000';
         toast('已发给所有人');
-        loadAnnouncements();
+        await loadAnnouncements();
+        // 发完就选中它 —— 详情层立刻能看到发出去的样子
+        if (r.announcement && r.announcement.id) {
+          announcePicked = r.announcement.id;
+          renderAnnounceList();
+          renderAnnounceDetail();
+        }
         console.log('[announce]', r.announcement);
       } catch (e) {
         toast('发送失败：' + e.message);

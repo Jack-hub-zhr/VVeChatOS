@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-/* 控制台「通报操作窗口」自检
+/* 控制台「通报操作窗口」自检 —— 三层面板
    ------------------------------------------------------------
    通报窗口是管理员唯一能对全体用户喊话的地方，坏了就是「发了没人收到」
-   或者「撤不回来」。所以盯住四件事：
-     ① 通报卡摆在仪表盘上，位置就在安全中心下面那块空白
+   或者「撤不回来」。所以盯住这些事：
+     ① 通报是三层面板：写 / 已发列表 / 详情，留在仪表盘上，没有弹窗
      ② 卡里能写能发，正文带「VVeChat官方」署名和北京时间
-     ③ 已发列表能撤回
-     ④ 不残留任何通报弹窗
+     ③ 列表点一条能选中，详情里看得到全文和撤回按钮
+     ④ 撤回后列表和计数徽章都跟着变
+     ⑤ 不残留任何通报弹窗
 
    用法: node tools/test-control-announce.js
    （需要本地 3000 端口的服务：PORT=3000 DB_FILE=/tmp/x.db node server.js）
@@ -17,7 +18,7 @@ const assert = require('assert');
 const { launch, connect, sleep } = require('./cdp.js');
 
 const BASE = process.env.BASE || 'http://127.0.0.1:3000';
-const ADMIN = { username: 'Jack', password: 'Zhr121005' };
+const ADMIN = { username: 'Jack', password: process.env.VV_ADMIN_PASS || 'Zhr121005' };
 
 let pass = 0, fail = 0;
 async function step(name, fn) {
@@ -58,7 +59,14 @@ async function main() {
     const ev = async (e) => {
       const r = await send('Runtime.evaluate', { expression: 'JSON.stringify((()=>{try{return ' + e + '}catch(err){return {__err:String(err)}}})())', returnByValue: true, awaitPromise: true });
       if (r.exceptionDetails) throw new Error('页面求值失败: ' + JSON.stringify(r.exceptionDetails.text || ''));
-      return JSON.parse(r.result.value);
+      const v = JSON.parse(r.result.value);
+      if (v && v.__err) throw new Error(v.__err);
+      return v;
+    };
+    const shot = async (n) => {
+      const s = await send('Page.captureScreenshot', {});
+      require('fs').mkdirSync('/workspace/shots/control-announce', { recursive: true });
+      require('fs').writeFileSync('/workspace/shots/control-announce/' + n + '.png', Buffer.from(s.data, 'base64'));
     };
 
     await send('Page.navigate', { url: BASE + '/control/' });
@@ -66,49 +74,72 @@ async function main() {
     await ev("(function(){const s=(q,v)=>{const e=document.querySelector(q); if(e){e.value=v; e.dispatchEvent(new Event('input',{bubbles:true}));}}; s('#gate-user','" + ADMIN.username + "'); s('#gate-pass','" + ADMIN.password + "'); document.querySelector('#gate-go').click(); return 1})()");
     await sleep(4000);
 
-    await step('通报卡摆在仪表盘上，安全中心下面就是它', async () => {
-      const d = await ev("(function(){const card=document.querySelector('.card-announce'); const fw=document.querySelector('.card-fw'); const t=document.querySelector('#announce-text'); const l=document.querySelector('#announce-list'); if(!card||!fw) return null; const cr=card.getBoundingClientRect(); const fr=fw.getBoundingClientRect(); return {hasCard: true, hasInput: !!t, hasList: !!l, winGone: !document.querySelector('#announce-win'), belowFw: cr.top >= fr.bottom - 2, sameCol: Math.abs(cr.left - fr.left) < 4};})()");
+    await step('通报是三层面板：写 / 已发列表 / 详情，都留在仪表盘上', async () => {
+      const d = await ev("(function(){const card=document.querySelector('.card-announce'); const ann=document.querySelector('.ann3'); const panes=document.querySelectorAll('.ann3-pane'); const t=document.querySelector('#announce-text'); const l=document.querySelector('#announce-list'); const det=document.querySelector('#announce-detail'); const fw=document.querySelector('.card-fw'); if(!card||!ann) return null; const cr=card.getBoundingClientRect(); const fr=fw?fw.getBoundingClientRect():null; return {panes:panes.length, hasInput:!!t, hasList:!!l, hasDetail:!!det, winGone: !document.querySelector('#announce-win') && !document.querySelector('.awin'), inPanel: !!document.querySelector('#panel'), wider: fr ? cr.width >= fr.width - 2 : true};})()");
       assert.ok(d, '仪表盘上没有通报卡');
-      assert.ok(d.hasInput, '通报卡里没有撰写框');
-      assert.ok(d.hasList, '通报卡里没有已发列表');
+      assert.equal(d.panes, 3, '面板层数不对：' + d.panes);
+      assert.ok(d.hasInput, '第一层没有撰写框');
+      assert.ok(d.hasList, '第二层没有已发列表');
+      assert.ok(d.hasDetail, '第三层没有详情区');
       assert.ok(d.winGone, '通报弹窗还在');
-      assert.ok(d.belowFw, '通报卡不在安全中心下面');
-      assert.ok(d.sameCol, '通报卡跟安全中心不在同一列');
+      assert.ok(d.inPanel, '通报不在仪表盘里');
+      assert.ok(d.wider, '通报卡没有横跨整行，三层挤不开');
     });
 
-    await step('通报卡里能写能发，正文带署名和北京时间', async () => {
-      const NL = String.fromCharCode(10);
+    await step('写的时候能看到字数', async () => {
       await ev("(function(){const t=document.querySelector('#announce-text'); t.value='窗口测试通报：第一行'+String.fromCharCode(10)+'第二行'; t.dispatchEvent(new Event('input',{bubbles:true})); return 1})()");
+      await sleep(300);
+      const d = await ev("(function(){const l=document.querySelector('#announce-len'); return l?l.textContent:'';})()");
+      assert.ok(/\d+ \/ 1000/.test(d), '字数显示不对：' + d);
+    });
+
+    await step('能写能发，正文带署名和北京时间', async () => {
       await ev("(function(){const b=document.querySelector('#btn-announce'); if(b) b.click(); return 1})()");
       await sleep(800);
-      // 确认框 -> 确定
       await ev("(function(){const y=document.querySelector('#confirm-yes'); if(y) y.click(); return 1})()");
       await sleep(900);
-      // 二次验证 -> 输密码 -> 验证
       await ev("(function(){const p=document.querySelector('#stepup-pass'); if(p){p.value='" + ADMIN.password + "'; p.dispatchEvent(new Event('input',{bubbles:true}));} return 1})()");
       await ev("(function(){const y=document.querySelector('#stepup-yes'); if(y) y.click(); return 1})()");
-      await sleep(2000);
-      const d = await ev("(function(){const t=document.querySelector('#announce-text'); const rows=document.querySelectorAll('#announce-list .announce-row'); return {cleared: t? t.value==='':false, n: rows.length, first: rows.length? rows[0].textContent.slice(0,120):''};})()");
+      await sleep(2200);
+      const d = await ev("(function(){const t=document.querySelector('#announce-text'); const rows=document.querySelectorAll('#announce-list .announce-row'); const badge=document.querySelector('#announce-count'); return {cleared: t? t.value==='':false, n: rows.length, badge: badge?badge.textContent:'', first: rows.length? rows[0].textContent:''};})()");
       assert.ok(d.cleared, '发完撰写框没清空');
       assert.ok(d.n >= 1, '已发列表里没有刚发的那条');
-      assert.ok(d.first.indexOf('窗口测试通报') >= 0, '列表里没有正文：' + d.first);
-      assert.ok(d.first.indexOf('VVeChat官方') >= 0, '正文没自动署名：' + d.first);
+      assert.equal(d.badge, String(d.n), '计数徽章对不上：' + d.badge + ' vs ' + d.n);
     });
 
-    await step('列表里能撤回', async () => {
+    await step('列表点一条就选中，详情里看得到全文和撤回', async () => {
+      await ev("(function(){const r=document.querySelector('#announce-list .announce-row'); if(r) r.click(); return 1})()");
+      await sleep(600);
+      const d = await ev("(function(){const act=document.querySelector('#announce-list .announce-row.active'); const body=document.querySelector('#announce-detail .announce-detail-body'); const btn=document.querySelector('#announce-detail .btn-danger'); return {active:!!act, body: body?body.textContent:'', hasBtn:!!btn, head: (document.querySelector('#announce-list .announce-row .announce-row-body')||{}).textContent||''};})()");
+      assert.ok(d.active, '点列表项没有选中态');
+      assert.ok(d.body.indexOf('窗口测试通报') >= 0, '详情里没有正文：' + d.body.slice(0, 80));
+      assert.ok(d.body.indexOf('VVeChat官方') >= 0, '详情里的正文没署名：' + d.body.slice(0, 120));
+      assert.ok(d.body.indexOf('北京时间') >= 0, '详情里的正文没北京时间');
+      assert.ok(d.hasBtn, '详情里没有撤回按钮');
+      assert.ok(d.head.indexOf('VVeChat官方') < 0, '列表里不该塞全文，只要一行摘要');
+    });
+    await ev("(function(){const c=document.querySelector('.card-announce'); if(c){c.scrollIntoView({block:'start'}); window.scrollBy(0,-70);} return 1})()");
+    await sleep(600);
+    await shot('01-announce-three-panes');
+
+    await step('详情里能撤回', async () => {
       const before = await api('/api/control/announcements', { headers: { Authorization: 'Bearer ' + atok } });
       const n0 = (before.data.announcements || []).length;
       assert.ok(n0 >= 1, '一条通报都没有');
-      await ev("(function(){const b=document.querySelector('#announce-list .announce-row button'); if(b) b.click(); return 1})()");
+      await ev("(function(){const b=document.querySelector('#announce-detail .btn-danger'); if(b) b.click(); return 1})()");
       await sleep(800);
       await ev("(function(){const y=document.querySelector('#confirm-yes'); if(y) y.click(); return 1})()");
       await sleep(900);
       await ev("(function(){const p=document.querySelector('#stepup-pass'); if(p){p.value='" + ADMIN.password + "'; p.dispatchEvent(new Event('input',{bubbles:true}));} return 1})()");
       await ev("(function(){const y=document.querySelector('#stepup-yes'); if(y) y.click(); return 1})()");
-      await sleep(2000);
+      await sleep(2200);
       const after = await api('/api/control/announcements', { headers: { Authorization: 'Bearer ' + atok } });
       const n1 = (after.data.announcements || []).length;
       assert.ok(n1 < n0, '撤回后通报没少：' + n0 + ' -> ' + n1);
+      const d = await ev("(function(){const rows=document.querySelectorAll('#announce-list .announce-row'); const badge=document.querySelector('#announce-count'); const det=document.querySelector('#announce-detail'); return {n:rows.length, badge:badge?badge.textContent:'', empty: !!det && det.textContent.indexOf('点中间那栏的一条')>=0, detail: det?det.textContent.slice(0,60):''};})()");
+      assert.equal(d.n, n1, '列表条数跟服务端对不上');
+      assert.equal(d.badge, String(n1), '计数徽章没跟着更新');
+      assert.ok(d.empty, '撤回后详情没回到空态：' + d.detail);
     });
 
     await step('仪表盘上不残留任何通报弹窗', async () => {
