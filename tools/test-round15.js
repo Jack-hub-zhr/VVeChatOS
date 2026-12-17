@@ -172,12 +172,16 @@ async function main() {
       await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await sleep(700);
     });
-    await step('WebKit 专用修复规则在，且没误伤 Chrome 的玻璃感', async () => {
-      const d = await ev("(function(){let hit=[]; const walk=(rules)=>{ for(let i=0;i<rules.length;i++){ const r=rules[i]; try{ if(r.type===12){ const c=r.conditionText||''; if(c.indexOf('apple-system-body')>=0){ for(let j=0;j<r.cssRules.length;j++){ const x=r.cssRules[j]; if(x.selectorText) hit.push(x.selectorText); } } } else if(r.cssRules){ walk(r.cssRules); } }catch(e){} } }; for(const s of Array.from(document.styleSheets)){ try{ walk(s.cssRules); }catch(e){} } const rp=document.querySelector('.rail-pane'); return {hit:hit, bf: rp?getComputedStyle(rp).backdropFilter:''}; })()");
-      assert.ok(d.hit.length, '没找到 @supports (font: -apple-system-body) 规则块');
-      const all = d.hit.join(' ');
-      for (const s of ['.rail-pane', '.list-pane', '.right-pane', '.icon-btn']) assert.ok(all.indexOf(s) >= 0, s + ' 不在修复名单里');
-      assert.ok(d.bf && d.bf !== 'none', 'Chrome 里 backdrop-filter 被误关了：' + d.bf);
+    await step('有圆角的玻璃层都不带 backdrop-filter（背景不会溢出成方块）', async () => {
+      const d = await ev("(function(){const q=(s)=>{const e=document.querySelector(s); if(!e) return null; const cs=getComputedStyle(e); return {bf:cs.backdropFilter, r:cs.borderRadius};}; return {rail:q('.rail-pane'), list:q('.list-pane'), right:q('.right-pane'), btn:q('.icon-btn'), card:q('.modal-card'), notice:q('.notice-rail'), tab:q('.tabbar'), top:q('.topbar')};})()");
+      // 这几个都有圆角，带上 backdrop-filter 浏览器就不裁圆角 —— 背景会溢出成方块
+      for (const k of ['rail', 'list', 'right', 'btn', 'card', 'notice']) {
+        assert.ok(d[k], k + ' 元素没找到');
+        assert.equal(d[k].bf, 'none', k + ' 还带着 backdrop-filter —— 浏览器不按 border-radius 裁剪它，背景会溢出成方块：' + d[k].bf);
+      }
+      if (d.tab) assert.equal(d.tab.bf, 'none', 'tab 还带着 backdrop-filter：' + d.tab.bf);
+      // 通栏的顶栏没有圆角，模糊留着 —— 层次感还在
+      assert.ok(d.top && d.top.bf && d.top.bf !== 'none', '顶栏的轻玻璃被误关了：' + (d.top && d.top.bf));
     });
 
     console.log('\n[3] 日常照片按原图比例');

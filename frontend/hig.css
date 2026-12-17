@@ -336,3 +336,29 @@ body.theme-550c .modal-card {
 }
 /* 550C 是硬边等宽的终端主题 —— 渐变 logo 放进去格格不入 */
 body.theme-550c .brand-logo { display: none; }
+
+/* ------------------------------------------------------------
+   10. 把圆角还回来
+   backdrop-filter 的背景不按 border-radius 裁剪 —— Chrome 和 Safari
+   都一样，玻璃层会直接溢出成方块：顶栏那排圆形按钮变成方块、
+   导航条和弹窗的圆角被吃平（iPad 上尤其明显）。
+   玻璃靠半透明底色 + 边框做质感就够（内容层一直就是这么做的），
+   所以凡是有圆角的层都关掉模糊。
+   通栏的顶栏和聊天头没有圆角，模糊留着 —— 层次感还在。
+   ------------------------------------------------------------ */
+body .rail-pane,
+body .icon-btn,
+body .tabbar,
+body .modal-card,
+body .theme-menu,
+body .mobile-menu-sheet,
+body .notice-rail,
+body .moment-cover-pick,
+body .auth-card,
+body .beta-tag,
+body .admin-pill,
+body .mention-menu,
+body .msg-action-bar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

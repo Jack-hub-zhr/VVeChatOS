@@ -794,20 +794,7 @@ body.dark .list-me .avatar.md { color: #e6ecf5; }
 }
 body.dark .tabbar { background: rgba(255, 255, 255, 0.06); }
 
-/* ============================================================
-   WebKit 的 backdrop-filter 不会按 border-radius 裁剪 ——
-   背景直接溢出成方块。iPad Safari 上整个界面就变成方的：
-   顶栏那排胶囊按钮、三个大面板全是直角。
-   这些玻璃层本来靠半透明底色 + 边框做质感，不靠模糊，
-   所以只给 WebKit 关掉 backdrop-filter，圆角就回来了。
-   （通知中心那几层一直就是 backdrop-filter:none，风格一致）
-   ============================================================ */
-@supports (font: -apple-system-body) {
-  .rail-pane, .list-pane, .right-pane, .icon-btn, .tabbar {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
+/* backdrop-filter 的收口在 hig.css 末尾 —— 那儿最后加载，压得住这里的规则。 */
 .tab2 {
   flex: 0 0 auto; height: 30px; padding: 0 16px;
   display: flex; align-items: center; justify-content: center; gap: 6px;
