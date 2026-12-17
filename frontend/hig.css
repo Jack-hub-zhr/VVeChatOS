@@ -338,20 +338,43 @@ body.theme-550c .modal-card {
 body.theme-550c .brand-logo { display: none; }
 
 /* ------------------------------------------------------------
-   10. 把圆角还回来
-   backdrop-filter 的背景不按 border-radius 裁剪 —— Chrome 和 Safari
-   都一样，玻璃层会直接溢出成方块：顶栏那排圆形按钮变成方块、
-   导航条和弹窗的圆角被吃平（iPad 上尤其明显）。
-   玻璃靠半透明底色 + 边框做质感就够（内容层一直就是这么做的），
-   所以凡是有圆角的层都关掉模糊。
-   通栏的顶栏和聊天头没有圆角，模糊留着 —— 层次感还在。
+   10. 回到原设计 —— 通透，不磨砂
+   HIG 材质分层给功能层（顶栏 / 导航条 / 聊天头 / 弹窗）叠了
+   16~20px 的模糊。那是磨砂，不是通透玻璃：壁纸被糊掉，
+   整个界面看着像一块块深色方板（iPad 深色下尤其明显）。
+   原设计（d0a98ba）是「只有 saturate，没有 blur」——
+   颜色透出来，壁纸清晰可见。底色也换回 style.css 里的原值。
+
+   顺带：backdrop-filter 的背景不按 border-radius 裁剪，
+   Chrome 和 Safari 都一样 —— 背景会溢出成方块。所以干脆不用它，
+   通透靠半透明底色 + 边框，圆角也就回来了。
    ------------------------------------------------------------ */
-body .rail-pane,
-body .icon-btn,
-body .tabbar,
+body .topbar {
+  background: rgba(255, 255, 255, 0.20);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body.dark .topbar { background: rgba(20, 24, 32, 0.30); }
+
+body .rail-pane {
+  background: rgba(255, 255, 255, 0.32);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body.dark .rail-pane { background: rgba(20, 24, 32, 0.45); }
+
+body .chat-header {
+  background: rgba(255, 255, 255, 0.20);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body.dark .chat-header { background: rgba(20, 24, 32, 0.30); }
+
 body .modal-card,
 body .theme-menu,
 body .mobile-menu-sheet,
+body .icon-btn,
+body .tabbar,
 body .notice-rail,
 body .moment-cover-pick,
 body .auth-card,

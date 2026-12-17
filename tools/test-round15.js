@@ -172,6 +172,23 @@ async function main() {
       await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await sleep(700);
     });
+    await step('功能层回到原设计：通透，没有磨砂模糊', async () => {
+      // 手机上顶栏本来就有不透明底（!important 0.72），底色得在桌面下量
+      await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(900);
+      const d = await ev("(function(){const q=(s)=>{const e=document.querySelector(s); if(!e) return null; const cs=getComputedStyle(e); return {bg:cs.backgroundColor, bf:cs.backdropFilter};}; return {top:q('.topbar'), rail:q('.rail-pane'), chat:q('.chat-header')};})()");
+      for (const k of ['top', 'rail', 'chat']) {
+        assert.ok(d[k], k + ' 没找到');
+        assert.equal(d[k].bf, 'none', k + ' 还有磨砂模糊（壁纸被糊成方板）：' + d[k].bf);
+      }
+      // 底色回到 style.css 里的原设计值（浅色）
+      assert.equal(d.rail.bg, 'rgba(255, 255, 255, 0.32)', '导航条底色跟原设计不一致：' + d.rail.bg);
+      assert.equal(d.top.bg, 'rgba(255, 255, 255, 0.2)', '顶栏底色跟原设计不一致：' + d.top.bg);
+      assert.equal(d.chat.bg, 'rgba(255, 255, 255, 0.2)', '聊天头底色跟原设计不一致：' + d.chat.bg);
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await sleep(700);
+    });
+
     await step('有圆角的玻璃层都不带 backdrop-filter（背景不会溢出成方块）', async () => {
       const d = await ev("(function(){const q=(s)=>{const e=document.querySelector(s); if(!e) return null; const cs=getComputedStyle(e); return {bf:cs.backdropFilter, r:cs.borderRadius};}; return {rail:q('.rail-pane'), list:q('.list-pane'), right:q('.right-pane'), btn:q('.icon-btn'), card:q('.modal-card'), notice:q('.notice-rail'), tab:q('.tabbar'), top:q('.topbar')};})()");
       // 这几个都有圆角，带上 backdrop-filter 浏览器就不裁圆角 —— 背景会溢出成方块
@@ -180,8 +197,8 @@ async function main() {
         assert.equal(d[k].bf, 'none', k + ' 还带着 backdrop-filter —— 浏览器不按 border-radius 裁剪它，背景会溢出成方块：' + d[k].bf);
       }
       if (d.tab) assert.equal(d.tab.bf, 'none', 'tab 还带着 backdrop-filter：' + d.tab.bf);
-      // 通栏的顶栏没有圆角，模糊留着 —— 层次感还在
-      assert.ok(d.top && d.top.bf && d.top.bf !== 'none', '顶栏的轻玻璃被误关了：' + (d.top && d.top.bf));
+      // 通栏的顶栏没有圆角，但它原来的 16px 磨砂把壁纸糊掉了 —— 也得撤
+      assert.ok(d.top && d.top.bf === 'none', '顶栏还有磨砂模糊：' + (d.top && d.top.bf));
     });
 
     console.log('\n[3] 日常照片按原图比例');
