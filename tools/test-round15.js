@@ -158,6 +158,28 @@ async function main() {
     });
     await closeGuide();
 
+    console.log('\n[1b] 面板圆角 —— Safari 上不能变成方形');
+    await step('三个大面板和顶栏按钮的圆角是设计值，没被清零', async () => {
+      // 手机上列表栏是通栏抽屉（border-radius:0 是设计），所以切桌面量
+      await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(900);
+      const d = await ev("(function(){const g=(s)=>{const e=document.querySelector(s); if(!e) return null; const cs=getComputedStyle(e); return {r:cs.borderRadius};}; return {rail:g('.rail-pane'), list:g('.list-pane'), right:g('.right-pane'), btn:g('.icon-btn')};})()");
+      assert.ok(d.rail && d.list && d.right, '面板没找到');
+      assert.ok(parseFloat(d.rail.r) >= 20, '左侧栏圆角不对：' + d.rail.r);
+      assert.ok(parseFloat(d.list.r) >= 20, '列表栏圆角不对：' + d.list.r);
+      assert.ok(parseFloat(d.right.r) >= 20, '右侧面板圆角不对：' + d.right.r);
+      assert.ok(parseFloat(d.btn.r) >= 40, '顶栏按钮不是胶囊：' + d.btn.r);
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await sleep(700);
+    });
+    await step('WebKit 专用修复规则在，且没误伤 Chrome 的玻璃感', async () => {
+      const d = await ev("(function(){let hit=[]; const walk=(rules)=>{ for(let i=0;i<rules.length;i++){ const r=rules[i]; try{ if(r.type===12){ const c=r.conditionText||''; if(c.indexOf('apple-system-body')>=0){ for(let j=0;j<r.cssRules.length;j++){ const x=r.cssRules[j]; if(x.selectorText) hit.push(x.selectorText); } } } else if(r.cssRules){ walk(r.cssRules); } }catch(e){} } }; for(const s of Array.from(document.styleSheets)){ try{ walk(s.cssRules); }catch(e){} } const rp=document.querySelector('.rail-pane'); return {hit:hit, bf: rp?getComputedStyle(rp).backdropFilter:''}; })()");
+      assert.ok(d.hit.length, '没找到 @supports (font: -apple-system-body) 规则块');
+      const all = d.hit.join(' ');
+      for (const s of ['.rail-pane', '.list-pane', '.right-pane', '.icon-btn']) assert.ok(all.indexOf(s) >= 0, s + ' 不在修复名单里');
+      assert.ok(d.bf && d.bf !== 'none', 'Chrome 里 backdrop-filter 被误关了：' + d.bf);
+    });
+
     console.log('\n[3] 日常照片按原图比例');
     await click('.side-nav-item[data-pane="moment"]', 1600);
     await step('列表里的横图竖图都按原比例，不裁成方块', async () => {
