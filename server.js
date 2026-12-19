@@ -239,6 +239,8 @@ function ensureColumn(table, col, decl) {
   }
 }
 ensureColumn('users', 'bio', 'TEXT');
+// 通报的英文版：界面切到英文时显示。
+ensureColumn('announcements', 'body_en', 'TEXT');
 // 朋友圈草稿:删除时存草稿 / 发布前的内容。草稿只有作者自己看得到。
 ensureColumn('moments', 'status', "TEXT NOT NULL DEFAULT 'published'");
 ensureColumn('users', 'avatar_color', 'TEXT');
@@ -1339,9 +1341,39 @@ function announcementLetter(body, ts) {
   return body.trim() + '\n\n—— VVeChat官方\n' + date + '（北京时间）';
 }
 
+// 英文版：署名和日期跟着界面语言走。
+function announcementLetterEn(body, ts) {
+  const d = new Date(Number(ts));
+  const p = (n) => String(n).padStart(2, '0');
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const date = MON[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear() + ' '
+    + p(d.getHours()) + ':' + p(d.getMinutes());
+  return body.trim() + '\n\n— VVeChat Official\n' + date + ' (Beijing time)';
+}
+
+// 把通报正文翻成英文（免密钥的 MyMemory）。只在发通报时翻一次存起来。
+// 翻不动就留空 —— 界面自动回退到中文，不会出现半吊子。
+// 提醒：通报正文会发到第三方翻译服务（通报本来就是给所有人看的公开内容）。
+async function translateToEn(text) {
+  try {
+    const u = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text)
+      + '&langpair=zh-CN|en-US';
+    const r = await fetch(u, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined
+    });
+    if (!r.ok) return '';
+    const j = await r.json();
+    let out = String((j.responseData && j.responseData.translatedText) || '');
+    out = out.replace(/<!\[CDATA\[|\]\]>/g, '').trim();
+    if (!out || /MYMEMORY WARNING|INVALID LANGUAGE|QUERY LENGTH LIMIT/i.test(out)) return '';
+    return out;
+  } catch (e) { return ''; }
+}
+
 app.get('/api/announcements', authRequired, (req, res) => {
   const rows = db.prepare(`
-    SELECT a.id, a.body, a.created_at,
+    SELECT a.id, a.body, a.body_en, a.created_at,
            CASE WHEN r.user_id IS NULL THEN 0 ELSE 1 END AS is_read
     FROM announcements a
     LEFT JOIN announcement_reads r ON r.announcement_id = a.id AND r.user_id = ?
@@ -1368,14 +1400,17 @@ app.post('/api/announcements/read', rateLimit('write'), authRequired, (req, res)
 });
 
 // 控制台「全体通报」：只有管理员 + 二次验证才能发。
-app.post('/api/control/broadcast', rateLimit('write'), authRequired, requireAdmin, requireStepUp, (req, res) => {
+app.post('/api/control/broadcast', rateLimit('write'), authRequired, requireAdmin, requireStepUp, async (req, res) => {
   const text = String((req.body || {}).text || '').trim();
   if (!text) return res.status(400).json({ error: '通报内容不能为空' });
   if (text.length > 1000) return res.status(400).json({ error: '通报不超过 1000 字' });
   const ts = now();
   const body = announcementLetter(text, ts);
-  const info = db.prepare('INSERT INTO announcements (body, created_at) VALUES (?, ?)').run(body, ts);
-  const row = db.prepare('SELECT id, body, created_at FROM announcements WHERE id = ?').get(info.lastInsertRowid);
+  // 英文版：发的时候翻一次存好，界面切英文时直接用。
+  const en = await translateToEn(text);
+  const bodyEn = en ? announcementLetterEn(en, ts) : null;
+  const info = db.prepare('INSERT INTO announcements (body, body_en, created_at) VALUES (?, ?, ?)').run(body, bodyEn, ts);
+  const row = db.prepare('SELECT id, body, body_en, created_at FROM announcements WHERE id = ?').get(info.lastInsertRowid);
   // 在线的人立刻收到铃铛提醒，离线的下次打开也能拉到。
   try { if (io) io.emit('announcement', row); } catch (e) { console.warn('[announce] emit failed:', e.message); }
   res.json({ ok: true, announcement: row });
@@ -1395,7 +1430,7 @@ app.delete('/api/control/announcement/:id', rateLimit('write'), authRequired, re
 
 // 控制台看得到已经发过哪些通报。
 app.get('/api/control/announcements', authRequired, requireAdmin, (req, res) => {
-  const rows = db.prepare('SELECT id, body, created_at FROM announcements ORDER BY id DESC LIMIT 50').all();
+  const rows = db.prepare('SELECT id, body, body_en, created_at FROM announcements ORDER BY id DESC LIMIT 50').all();
   res.json({ announcements: rows });
 });
 
@@ -1690,7 +1725,7 @@ const QWEN_PROVIDERS = {
     base: 'https://text.pollinations.ai/openai',
     path: '',
     needKey: false,
-    env: [],
+    env: ['POLLINATIONS_API_KEY'],
     note: '全免费、无需密钥；偶尔排队',
     noteEn: 'Completely free, no key needed; occasional queueing'
   },
@@ -1817,8 +1852,8 @@ const QWEN_MODELS = [
 ];
 
 // 上游超时：免费端点偶尔连上了却不出声，必须自己先放弃。
-const UPSTREAM_FIRST_TOKEN_MS = 40000;   // 第一个 token 的最长等待
-const UPSTREAM_TOTAL_MS = 120000;        // 整个上游请求的最长时间
+const UPSTREAM_FIRST_TOKEN_MS = 30000;   // 第一个 token 的最长等待
+const UPSTREAM_TOTAL_MS = 90000;         // 整个上游请求的最长时间
 // 一个源最多试几次：配额类的 429 值得重试，沉默的源试一次就换人。
 const MAX_TIMEOUT_ATTEMPTS = 2;
 // 思考链超过这个长度还没正文，就当这个模型想不出答案了。
@@ -2372,7 +2407,9 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
   const pool = notCooling.length ? notCooling : catalog;
   // 用户只选「Jacky Bot」—— 底下按可用性排一条引擎链,
   // 谁先答上算谁的。挑具体 Qwen 型号是服务端的事。
-  const wanted = pool.find((m) => m.id === String(model || ''));
+  // 用户显式挑的源：即使它还在冷却也照样试一次 ——
+  // 之前从 pool 里找，冷却中的源直接消失，用户的选择被静默忽略。
+  const wanted = catalog.find((m) => m.id === String(model || ''));
   const chain = [];
   if (wanted && wanted.ready) chain.push(wanted);
   for (const m of pool) {
@@ -2541,7 +2578,7 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
     // The public tiers are shared and heavily rate-limited, so every
     // source gets a couple of attempts with a growing backoff. The
     // upstream's own "retry after N seconds" hint is honoured.
-    const MAX_ATTEMPTS = 3;
+    const MAX_ATTEMPTS = 2;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       let wrote = false;
       let ac = null;
@@ -2562,11 +2599,19 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
           clearTimeout(hardKill);
           const txt = await upstream.text().catch(() => '');
           const retryAfter = Number(upstream.headers.get('retry-after')) || 0;
-          const quotaHit = /429|quota|RATE_LIMIT|rate limit/i.test(upstream.status + txt);
+          // 429 有两种：分钟级限流（上游给 60 秒左右）和额度用尽（给几天）。
+          // 混为一谈会让一个还能用的源被躺平 6 小时 —— 按 retry-after 分级。
+          const quotaHit = retryAfter > 300 || /quota|insufficient_quota|额度|余额/i.test(txt);
           errors.push(`${entry.label}: HTTP ${upstream.status} ${summarizeUpstreamError(txt)}`);
           // 额度用完 = 今天这个源没了。冷却拉长（别半小时后再撞同一堵墙），
           // 并且立刻换下一个源 —— 额度类不重试，白等。
           if (quotaHit) aiSourceCooledDown(entry.id, retryAfter, true);
+          // 分钟级限流：按上游给的 retry-after 冷却（30 秒 ~ 30 分钟）。
+          // 别再当成额度用尽躺 6 小时 —— 那等于把还能用的源关掉。
+          else if (upstream.status === 429) aiSourceCooledDown(entry.id, retryAfter, false);
+          // 400/404 这类硬错重试多少次都一样 —— 立刻换下一个源，
+          // 别让用户对着一个已经报错的源干等一分钟。
+          if (upstream.status >= 400 && upstream.status < 500 && upstream.status !== 429) break;
           if (quotaHit || attempt === MAX_ATTEMPTS) break;
           // retry-after 很大 = 配额要等到重置日才回来,再试也是白试。
           // 干等 8 秒 × 3 次只会把一次回复拖成一分钟 —— 直接换下一个源。
@@ -2696,7 +2741,10 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
     const reason = summarizeUpstreamError(errors.join(' | '));
     res.write(JSON.stringify({
       type: 'error',
-      message: '所有 Qwen 中转源都失败了：' + reason,
+      // 说人话：免费源都在限流/额度用完时，告诉用户下一步该做什么。
+      message: msgIsZh
+        ? '免费源都在限流或额度用完了（' + reason + '）。去「AI → 接入免费模型密钥」接一个免费源就能立刻恢复。'
+        : 'Every free source is rate-limited or out of quota (' + reason + '). Add a free API key under AI → Free model keys and it works right away.',
       detail: errors.slice(0, 6)
     }) + '\n');
     res.end();
@@ -2734,6 +2782,8 @@ app.get('/api/ai/status', authRequired, (req, res) => {
       needKey: QWEN_PROVIDERS[pid].needKey,
       ready: aiProviderReady(pid),
       hasKey: !!aiProviderKey(pid),
+      // 环境变量名：设了它密钥在重新部署后也不会丢（数据库每次部署都会被清空）。
+      env: QWEN_PROVIDERS[pid].env || [],
       // Cloudflare 除了 key 还要 Account ID —— 前端据此多画一个输入框。
       extraField: QWEN_PROVIDERS[pid].accountId ? 'account_id' : '',
       extraValue: QWEN_PROVIDERS[pid].accountId ? aiAccountId() : ''

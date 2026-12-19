@@ -4673,6 +4673,7 @@ body.dark .ai-send { color: #0d1a12; }
 }
 .ai-provider-name { font-size: 13px; font-weight: 700; color: var(--ink); }
 .ai-provider-note { font-size: 11px; color: var(--muted); line-height: 1.5; }
+.ai-provider-env { font-size: 11px; color: var(--muted-2); line-height: 1.5; opacity: .85; }
 .ai-provider input {
   margin-top: 5px;
   width: 100%;

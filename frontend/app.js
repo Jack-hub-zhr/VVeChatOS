@@ -460,7 +460,8 @@
       configured: '已配置',
       paste_key_ph: '粘贴 API Key（留空＝不启用）',
       no_key_needed: '无需密钥',
-      ai_setup_intro: '免密钥的公共端点已经可以直接用。想换更快的模型、用上「思考档位」或「官方联网搜索」，在下面任选一家免费注册后把密钥贴进来（留空＝不启用该家）：',
+      paste_key_opt_ph: '可选：粘贴 API Key（留空＝不启用）',
+      ai_setup_intro: '公共端点经常限流，接一个免费密钥最稳。下面任选一家免费注册后把密钥贴进来（留空＝不启用该家）：',
       tavily_opt: 'Tavily 搜索（可选）',
       tavily_note: '不填也能搜索，只是结果质量差一些',
       paste_tavily_ph: '粘贴 Tavily API Key（留空＝不启用）',
@@ -940,7 +941,8 @@
       configured: 'configured',
       paste_key_ph: 'Paste an API key (leave blank to skip)',
       no_key_needed: 'No key needed',
-      ai_setup_intro: 'The key-free public endpoint is ready to use. To unlock faster models, thinking levels or web search, sign up for a free relay below and paste the key (leave blank to skip it):',
+      paste_key_opt_ph: 'Optional: paste an API key (leave blank to skip)',
+      ai_setup_intro: 'The public endpoints get rate-limited a lot — one free key is the most reliable option. Sign up for any provider below and paste the key (leave blank to skip it):',
       tavily_opt: 'Tavily search (optional)',
       tavily_note: 'Optional — search still works without it, just with weaker results',
       paste_tavily_ph: 'Paste a Tavily API key (leave blank to skip)',
@@ -1959,12 +1961,19 @@
   let _noticeSel = null;      // 选中的那条（kind + id）
 
   // 把三种通知摊成同一种条目，列表和详情都按它画。
+  // 通报正文：界面是英文就用英文版，没有英文版就回退到中文。
+  function announcementText(a) {
+    if (!a) return '';
+    if (lang === 'en' && a.body_en) return String(a.body_en);
+    return String(a.body || '');
+  }
+
   function noticeItems(kind) {
     const out = [];
     if (kind === 'all' || kind === 'announcement') {
       for (const a of state.announcements) {
         // 标题用正文首行（像邮件的标题行），「官方通报」退成小字。
-        const first = String(a.body || '').split('\n').find(x => x.trim()) || '';
+        const first = announcementText(a).split('\n').find(x => x.trim()) || '';
         out.push({
           key: 'a' + a.id, kind: 'announcement', id: a.id, unread: !a.is_read,
           title: first,
@@ -2099,7 +2108,7 @@
       '<div class="notice-detail-time">' + fmtTime(it.time) + '</div>';
     if (it.kind === 'announcement') {
       box.innerHTML = back + '<div class="notice-detail-scroll">' + head +
-        '<div class="notice-detail-body">' + escapeHtml(it.raw.body) + '</div></div>';
+        '<div class="notice-detail-body">' + escapeHtml(announcementText(it.raw)) + '</div></div>';
       return;
     }
     const line = it.kind === 'friend'
@@ -2115,7 +2124,7 @@
   }
 
   // 旧的铃铛弹窗没了，但渲染入口还在 —— 统一走通知中心。
-  function renderBell() { renderNoticeCenter(); }
+  function renderBell() { renderNoticeCenter(); renderNoticeDetail(); }
 
   // ---------- chat ----------
   async function refreshRecommended() {
@@ -5032,7 +5041,7 @@
     s.on('friend:request', onFriendRequest);
     s.on('announcement', (a) => {
       if (!a || !a.id) return;
-      state.announcements.unshift({ id: a.id, body: a.body, created_at: a.created_at, is_read: 0 });
+      state.announcements.unshift({ id: a.id, body: a.body, body_en: a.body_en, created_at: a.created_at, is_read: 0 });
       renderBell();
       toast(t('notice_new'));
     });
@@ -6356,13 +6365,21 @@
   function aiOpenSetup() {
     if (!isJack()) { toast(t('ai_setup_admin_only')); return; }
     const providers = state.aiProviders || [];
-    const rows = providers.map((p) => `
+    const rows = providers.map((p) => {
+      // 有环境变量的源也允许贴密钥（可选）—— 贴了能绕开公共档的限流。
+      const canKey = p.needKey || !!(p.env && p.env.length);
+      const envHint = (p.env && p.env.length)
+        ? '<span class="ai-provider-env">' + escapeHtml((lang === 'en' ? 'Env: ' : '环境变量：') + p.env.join(' / ') + (lang === 'en' ? ' — survives a redeploy' : ' —— 重新部署不会丢')) + '</span>'
+        : '';
+      return `
       <label class="ai-provider">
         <span class="ai-provider-name">${escapeHtml(aiProviderText(p, 'label'))}${p.hasKey ? ' · ' + t('configured') : ''}</span>
         <span class="ai-provider-note">${escapeHtml(aiProviderText(p, 'note'))}</span>
-        <input type="text" id="ai-key-${escapeHtml(p.id)}" placeholder="${p.needKey ? t('paste_key_ph') : t('no_key_needed')}" autocomplete="off" ${p.needKey ? '' : 'disabled'} />
+        <input type="text" id="ai-key-${escapeHtml(p.id)}" placeholder="${p.needKey ? t('paste_key_ph') : (canKey ? t('paste_key_opt_ph') : t('no_key_needed'))}" autocomplete="off" ${canKey ? '' : 'disabled'} />
+        ${envHint}
         ${p.extraField === 'account_id' ? '<input type="text" id="ai-extra-' + escapeHtml(p.id) + '" class="ai-extra-input" placeholder="' + escapeHtml(lang === 'en' ? 'Cloudflare Account ID' : 'Cloudflare 账号 ID') + '" value="' + escapeHtml(p.extraValue || '') + '" autocomplete="off" />' : ''}
-      </label>`).join('');
+      </label>`;
+    }).join('');
     const dlg = document.createElement('div');
     dlg.className = 'modal';
     dlg.id = 'modal-ai-setup';

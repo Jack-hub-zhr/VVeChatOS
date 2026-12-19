@@ -318,11 +318,13 @@ async function main() {
     });
     await step('点开能列出全部源，Cloudflare 还要 Account ID', async () => {
       await click('#ai-setup-btn', 1300);
-      const d = await ev("(()=>{const m=document.querySelector('#modal-ai-setup'); if(!m) return {none:1}; return {open:true, keys:m.querySelectorAll('input[id^=ai-key-]').length, cfKey:!!m.querySelector('#ai-key-cloudflare'), cf:!!m.querySelector('#ai-extra-cloudflare')};})()");
+      const d = await ev("(()=>{const m=document.querySelector('#modal-ai-setup'); if(!m) return {none:1}; const pl=m.querySelector('#ai-key-pollinations'); return {open:true, keys:m.querySelectorAll('input[id^=ai-key-]').length, cfKey:!!m.querySelector('#ai-key-cloudflare'), cf:!!m.querySelector('#ai-extra-cloudflare'), envHints:m.querySelectorAll('.ai-provider-env').length, plEnabled:!!pl && !pl.disabled};})()");
       assert.ok(d.open, '弹窗没打开');
       assert.ok(d.keys >= 13, '源只有 ' + d.keys + ' 个');
       assert.ok(d.cfKey, '没有 Cloudflare 的密钥输入框');
       assert.ok(d.cf, '没有 Cloudflare 的 Account ID 输入框');
+      assert.ok(d.envHints > 0, '没有显示环境变量名（部署会丢密钥）');
+      assert.ok(d.plEnabled, 'Pollinations 的可选密钥框被禁用了');
     });
     await shot('07-ai-setup');
 
@@ -345,6 +347,29 @@ async function main() {
   const ps = st.data.providers;
   await step('provider 至少 10 个', async () => {
     assert.ok(ps.length >= 10, '只有 ' + ps.length + ' 个：' + ps.map(p => p.id).join(','));
+  });
+  await step('每个源都带环境变量名（设了它，部署不会丢密钥）', async () => {
+    const noEnv = ps.filter(p => !Array.isArray(p.env));
+    assert.equal(noEnv.length, 0, '没有 env 字段：' + noEnv.map(p => p.id).join(','));
+    const pl = ps.find(p => p.id === 'pollinations');
+    assert.ok(pl && pl.env.indexOf('POLLINATIONS_API_KEY') >= 0, 'Pollinations 没给环境变量名');
+  });
+  await step('分钟级限流不再被当成额度用尽（别把能用的源躺平 6 小时）', async () => {
+    const src = fs.readFileSync(__dirname + '/../server.js', 'utf8');
+    assert.ok(/retryAfter > 300/.test(src), '429 没按 retry-after 分级');
+    assert.ok(/upstream\.status === 429\) aiSourceCooledDown\(entry\.id, retryAfter, false\)/.test(src), '分钟级 429 还在走 6 小时冷却');
+  });
+  await step('上游硬错（400/404）立刻换源，不重试干等', async () => {
+    const src = fs.readFileSync(__dirname + '/../server.js', 'utf8');
+    assert.ok(/upstream\.status < 500 && upstream\.status !== 429/.test(src), '硬错还在重试');
+  });
+  await step('用户显式挑的源，冷却中也照样试一次', async () => {
+    const src = fs.readFileSync(__dirname + '/../server.js', 'utf8');
+    assert.ok(/const wanted = catalog\.find\(/.test(src), '还在从 pool 里找（冷却中的源会被吞掉）');
+  });
+  await step('源全挂时给的是「下一步怎么做」，不是一串上游英文', async () => {
+    const src = fs.readFileSync(__dirname + '/../server.js', 'utf8');
+    assert.ok(src.indexOf('接入免费模型密钥') >= 0, '错误文案没告诉用户去接密钥');
   });
   await step('「额度会自己回来」的源都在池子里', async () => {
     const want = ['siliconflow', 'modelscope', 'groq', 'cerebras', 'pollinations', 'gemini', 'zhipu', 'qiniu', 'cloudflare', 'nvidia', 'openrouter'];

@@ -107,6 +107,15 @@ async function main() {
       assert.equal(d.badge, String(d.n), '计数徽章对不上：' + d.badge + ' vs ' + d.n);
     });
 
+    await step('通报带英文版（署名和北京时间也一起翻过去）', async () => {
+      const list = await api('/api/control/announcements', { headers: { Authorization: 'Bearer ' + atok } });
+      const a = (list.data.announcements || [])[0];
+      assert.ok(a, '没有刚发的通报');
+      assert.ok(a.body_en, '通报没有英文版');
+      assert.ok(a.body_en.indexOf('VVeChat Official') >= 0, '英文版署名不对：' + a.body_en.slice(0, 120));
+      assert.ok(a.body_en.indexOf('Beijing time') >= 0, '英文版没有北京时间：' + a.body_en.slice(0, 140));
+    });
+
     await step('列表点一条就选中，详情里看得到全文和撤回', async () => {
       await ev("(function(){const r=document.querySelector('#announce-list .announce-row'); if(r) r.click(); return 1})()");
       await sleep(600);
@@ -150,6 +159,53 @@ async function main() {
     close();
   } finally {
     proc.kill();
+  }
+
+  // 主界面：界面切到英文，通报要跟着变英文（正文 + 署名 + 日期）
+  {
+    // 上一步把通报撤了 —— 这里再发一条专门验英文显示。
+    const sent = await post('/api/control/broadcast', { text: '英文模式测试：大家好' }, atok, { 'X-Step-Up': stepToken });
+    assert.equal(sent.status, 200, '发测试通报失败：' + JSON.stringify(sent.data));
+    const { proc, wsUrl } = await launch({ width: 1440, height: 900 });
+    try {
+      const { send, close } = await connect(wsUrl);
+      await send('Runtime.enable'); await send('Page.enable');
+      const ev = async (e) => {
+        const r = await send('Runtime.evaluate', { expression: 'JSON.stringify((()=>{try{return ' + e + '}catch(err){return {__err:String(err)}}})())', returnByValue: true, awaitPromise: true });
+        const v = JSON.parse(r.result.value);
+        if (v && v.__err) throw new Error(v.__err);
+        return v;
+      };
+      await send('Page.navigate', { url: BASE + '/' });
+      await sleep(3200);
+      await ev("(function(){const s=document.querySelector('#hello-splash'); if(s) s.click(); return 1})()");
+      await sleep(600);
+      await ev("(function(){const p=document.querySelector('#lang-pick [data-lang=zh]'); if(p) p.click(); return 1})()");
+      await sleep(700);
+      await ev("(function(){const s=(q,v)=>{const e=document.querySelector(q); if(e){e.value=v; e.dispatchEvent(new Event('input',{bubbles:true}));}}; s('#auth-username','" + ADMIN.username + "'); s('#auth-password','" + ADMIN.password + "'); document.querySelector('#auth-submit').click(); return 1})()");
+      await sleep(4200);
+      await ev("(function(){localStorage.setItem('vve:lang','en'); return 1})()");
+      await send('Page.reload');
+      await sleep(4200);
+      await ev("(function(){document.querySelectorAll('.modal').forEach(m=>m.classList.add('hidden')); return 1})()");
+      await ev("(function(){const b=document.querySelector('#btn-bell'); if(b) b.click(); return 1})()");
+      await sleep(1000);
+      await ev("(function(){const it=document.querySelector('#notice-list-items .notice-item'); if(it) it.click(); return 1})()");
+      await sleep(800);
+      const d = await ev("(function(){const b=document.querySelector('#notice-detail .notice-detail-body'); const t=document.querySelector('#notice-list-items .notice-item-name .nm'); return {body:b?b.textContent:'', title:t?t.textContent:''};})()");
+
+      await step('英文界面下通报显示英文版', async () => {
+        assert.ok(d.body, '通知详情里没有正文');
+        assert.ok(d.body.indexOf('VVeChat Official') >= 0, '英文模式下署名还是中文：' + d.body.slice(0, 120));
+        assert.ok(d.body.indexOf('Beijing time') >= 0, '英文模式下没有北京时间：' + d.body.slice(0, 140));
+        assert.ok(d.body.indexOf('北京时间') < 0, '英文模式下还混着中文日期');
+        assert.ok(d.title && d.title.indexOf('VVeChat') < 0, '列表标题没跟着翻：' + d.title);
+      });
+
+      close();
+    } finally {
+      proc.kill();
+    }
   }
 
   // 清理：把测试发的通报全撤了（通报是全体可见的，不能留在库里）
