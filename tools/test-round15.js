@@ -172,6 +172,18 @@ async function main() {
       await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await sleep(700);
     });
+    await step('圆角是经典圆弧，不是 squircle 方角', async () => {
+      // corner-shape 只有 Chrome 139+ 认；Safari/iOS 一直是经典圆弧。
+      // 全局写 squircle 会让 Chrome 截图里的正圆变方角 —— 和 iPad 对不上。
+      await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(700);
+      const d = await ev("(function(){const bad=[]; for(const sh of document.styleSheets){let rs; try{rs=sh.cssRules;}catch(e){continue;} const walk=(list)=>{for(const r of list){ if(r.cssRules){walk(r.cssRules); continue;} if(!r.style) continue; const v=r.style.getPropertyValue('corner-shape'); if(v && (v.toLowerCase().indexOf('squircle')>=0 || v.indexOf('superellipse(2)')>=0)) bad.push((r.selectorText||'?')+' => '+v); }}; walk(rs);} const e=document.querySelector('#btn-bell'); const cs=e?getComputedStyle(e):null; return {bad:bad, computed: cs?cs.cornerShape:null};})()");
+      assert.equal(d.bad.length, 0, '还有规则在用 squircle：' + d.bad.join(' | '));
+      const c = String(d.computed || '');
+      assert.ok(c.toLowerCase().indexOf('squircle') < 0 && c.indexOf('superellipse(2)') < 0, '按钮还是 squircle 方角：' + c);
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await sleep(500);
+    });
     await step('功能层回到原设计：通透，没有磨砂模糊', async () => {
       // 手机上顶栏本来就有不透明底（!important 0.72），底色得在桌面下量
       await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
