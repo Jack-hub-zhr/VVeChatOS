@@ -1360,7 +1360,7 @@ async function translateToEn(text) {
       + '&langpair=zh-CN|en-US';
     const r = await fetch(u, {
       headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined
+      signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(6000) : undefined
     });
     if (!r.ok) return '';
     const j = await r.json();
@@ -1400,21 +1400,37 @@ app.post('/api/announcements/read', rateLimit('write'), authRequired, (req, res)
 });
 
 // 控制台「全体通报」：只有管理员 + 二次验证才能发。
-app.post('/api/control/broadcast', rateLimit('write'), authRequired, requireAdmin, requireStepUp, async (req, res) => {
+app.post('/api/control/broadcast', rateLimit('write'), authRequired, requireAdmin, requireStepUp, (req, res) => {
   const text = String((req.body || {}).text || '').trim();
   if (!text) return res.status(400).json({ error: '通报内容不能为空' });
   if (text.length > 1000) return res.status(400).json({ error: '通报不超过 1000 字' });
+  const textEn = String((req.body || {}).textEn || '').trim().slice(0, 1000);
   const ts = now();
   const body = announcementLetter(text, ts);
-  // 英文版：发的时候翻一次存好，界面切英文时直接用。
-  const en = await translateToEn(text);
-  const bodyEn = en ? announcementLetterEn(en, ts) : null;
+  // 英文版：管理员写了英文就用他写的；没写就后台翻一次。
+  const bodyEn = textEn ? announcementLetterEn(textEn, ts) : null;
   const info = db.prepare('INSERT INTO announcements (body, body_en, created_at) VALUES (?, ?, ?)').run(body, bodyEn, ts);
-  const row = db.prepare('SELECT id, body, body_en, created_at FROM announcements WHERE id = ?').get(info.lastInsertRowid);
+  const id = Number(info.lastInsertRowid);
+  const row = db.prepare('SELECT id, body, body_en, created_at FROM announcements WHERE id = ?').get(id);
   // 在线的人立刻收到铃铛提醒，离线的下次打开也能拉到。
   try { if (io) io.emit('announcement', row); } catch (e) { console.warn('[announce] emit failed:', e.message); }
   res.json({ ok: true, announcement: row });
+  // 后台翻英文 —— 公共翻译服务会限流甚至从机房 IP 被拒，
+  // 所以绝不能挡着通报发送。翻好了再补写进去，通知在线的人换英文。
+  if (!bodyEn) autoTranslateAnnouncement(id, text, ts);
 });
+
+// 后台翻英文：翻好了补写进库，再 emit 让在线的界面换英文。
+// 翻不出来就留空 —— 界面自动回退到中文，不会半吊子。
+async function autoTranslateAnnouncement(id, text, ts) {
+  const en = await translateToEn(text);
+  if (!en) { console.warn('[announce] 英文版没翻出来（公共翻译服务不可用或额度用完）'); return; }
+  const bodyEn = announcementLetterEn(en, ts);
+  try {
+    db.prepare('UPDATE announcements SET body_en = ? WHERE id = ?').run(bodyEn, id);
+    if (io) io.emit('announcement:en', { id, body_en: bodyEn });
+  } catch (e) { console.warn('[announce] 补写英文版失败:', e.message); }
+}
 
 // 撤回一条通报 —— 发错了要能收回来。
 app.delete('/api/control/announcement/:id', rateLimit('write'), authRequired, requireAdmin, requireStepUp, (req, res) => {

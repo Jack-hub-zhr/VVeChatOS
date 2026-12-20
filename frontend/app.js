@@ -5045,6 +5045,12 @@
       renderBell();
       toast(t('notice_new'));
     });
+    // 后台翻好的英文版到了 —— 换过来，英文界面立刻生效。
+    s.on('announcement:en', (p) => {
+      if (!p || !p.id) return;
+      const a = state.announcements.find(x => x.id === p.id);
+      if (a) { a.body_en = p.body_en; renderBell(); }
+    });
     // 管理员把通报撤回了 —— 铃铛里那条也要跟着消失。
     s.on('announcement:removed', (p) => {
       if (!p || !p.id) return;

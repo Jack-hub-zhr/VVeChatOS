@@ -711,6 +711,7 @@
     }
     announceDetail.appendChild(el('div', { class: 'announce-detail-time' }, announceTime(a.created_at)));
     announceDetail.appendChild(el('div', { class: 'announce-detail-body' }, a.body));
+    if (a.body_en) announceDetail.appendChild(el('div', { class: 'announce-detail-en' }, a.body_en));
     announceDetail.appendChild(el('button', {
       class: 'btn btn-sm btn-danger',
       onclick: async () => {
@@ -748,6 +749,8 @@
   // 写通报的框 + 字数 —— 写的时候就知道还剩多少。
   const announceBox = $('#announce-text');
   const announceLen = $('#announce-len');
+  // 英文版（可选）—— 填了就用你写的；留空就自动翻。
+  const announceBoxEn = $('#announce-text-en');
   if (announceBox && announceLen) {
     const updLen = () => { announceLen.textContent = (announceBox.value || '').length + ' / 1000'; };
     announceBox.addEventListener('input', updLen);
@@ -771,10 +774,11 @@
       try {
         if (!await ensureStepUp()) return;
         const r = await api('/api/control/broadcast', {
-          method: 'POST', body: { text },
+          method: 'POST', body: { text, textEn: (announceBoxEn ? (announceBoxEn.value || '').trim() : '') },
           headers: { 'X-Step-Up': stepUpToken },
         });
         box.value = '';
+        if (announceBoxEn) announceBoxEn.value = '';
         if (announceLen) announceLen.textContent = '0 / 1000';
         toast('已发给所有人');
         await loadAnnouncements();

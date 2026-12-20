@@ -204,6 +204,9 @@ a { color: var(--green); }
   resize: vertical;
 }
 .announce-input:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px var(--green-dim); }
+/* 英文版输入框：比中文框矮一号、字小一号 —— 它是补充，不是主角。 */
+.announce-input-en { margin-top: 8px; min-height: 56px; font-size: 12px; }
+.announce-detail-en { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); white-space: pre-wrap; }
 
 /* 通报三层面板：写 / 已发列表 / 详情
    跟主站通知中心同一套语言：三个浮空面板，中间留缝。 */

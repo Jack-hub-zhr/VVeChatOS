@@ -87,7 +87,7 @@ async function main() {
     });
 
     await step('写的时候能看到字数', async () => {
-      await ev("(function(){const t=document.querySelector('#announce-text'); t.value='窗口测试通报：第一行'+String.fromCharCode(10)+'第二行'; t.dispatchEvent(new Event('input',{bubbles:true})); return 1})()");
+      await ev("(function(){const t=document.querySelector('#announce-text'); t.value='窗口测试通报：第一行'+String.fromCharCode(10)+'第二行'; t.dispatchEvent(new Event('input',{bubbles:true})); const e2=document.querySelector('#announce-text-en'); if(e2){e2.value='Window test broadcast: line one'+String.fromCharCode(10)+'line two'; e2.dispatchEvent(new Event('input',{bubbles:true}));} return 1})()");
       await sleep(300);
       const d = await ev("(function(){const l=document.querySelector('#announce-len'); return l?l.textContent:'';})()");
       assert.ok(/\d+ \/ 1000/.test(d), '字数显示不对：' + d);
@@ -164,7 +164,7 @@ async function main() {
   // 主界面：界面切到英文，通报要跟着变英文（正文 + 署名 + 日期）
   {
     // 上一步把通报撤了 —— 这里再发一条专门验英文显示。
-    const sent = await post('/api/control/broadcast', { text: '英文模式测试：大家好' }, atok, { 'X-Step-Up': stepToken });
+    const sent = await post('/api/control/broadcast', { text: '英文模式测试：大家好', textEn: 'English mode test: hello everyone' }, atok, { 'X-Step-Up': stepToken });
     assert.equal(sent.status, 200, '发测试通报失败：' + JSON.stringify(sent.data));
     const { proc, wsUrl } = await launch({ width: 1440, height: 900 });
     try {
@@ -207,6 +207,20 @@ async function main() {
       proc.kill();
     }
   }
+
+  // 自动翻译：公共翻译服务会限流、从机房 IP 还可能被拒 ——
+  // 通了就该有英文版；不通也不能影响通报本身发出去。
+  await step('自动翻译是尽力而为：不通也不能影响发送', async () => {
+    const auto = await post('/api/control/broadcast', { text: '自动翻译测试：大家好 我是Jack' }, atok, { 'X-Step-Up': stepToken });
+    assert.equal(auto.status, 200, '自动翻译那条通报没发出去');
+    let autoEn = null;
+    for (let i = 0; i < 10 && !autoEn; i++) {
+      await sleep(1500);
+      const l2 = await api('/api/control/announcements', { headers: { Authorization: 'Bearer ' + atok } });
+      autoEn = ((l2.data.announcements || []).find(x => x.id === auto.data.announcement.id) || {}).body_en || null;
+    }
+    if (!autoEn) console.log('      · 公共翻译服务这次没响应（不影响使用，界面回退中文）');
+  });
 
   // 清理：把测试发的通报全撤了（通报是全体可见的，不能留在库里）
   try {
