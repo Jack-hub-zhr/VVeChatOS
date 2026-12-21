@@ -4321,6 +4321,14 @@ body.dark .qwen-halo { opacity: 0.3; }
   color: #0b1220;
 }
 body.dark .ai-welcome-title { color: var(--ink); }
+/* 一行小字：告诉用户不用注册、不用花钱，答案走他自己的网络。 */
+.ai-welcome-hint {
+  margin: 10px auto 0;
+  max-width: 320px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
 .ai-setup-btn {
   margin-top: 16px;
   height: 36px;

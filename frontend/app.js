@@ -452,8 +452,10 @@
       no_key_suffix: '（未配置密钥）',
       models_available: '{0} 个模型可用',
       no_qwen_source: '没有可用的模型源',
+      ai_free_ready: '免密钥源可用（走你自己的网络）',
+      ai_free_hint: '不用注册、不用花钱 —— 直接发消息，答案走你自己的网络。',
       ai_setup_key: '接入免费模型密钥',
-      ai_setup_ask_admin: '尚未接入密钥（请联系管理员）',
+      ai_setup_ask_admin: '不用密钥也能聊（想更强？找管理员）',
       ai_setup_hint: '粘贴一个免费中转的密钥，立即生效',
       ai_setup_admin_only: '只有管理员可以配置',
       relay_unavailable: '中转暂不可用',
@@ -933,8 +935,10 @@
       no_key_suffix: ' (no key configured)',
       models_available: '{0} models available',
       no_qwen_source: 'No model source available',
+      ai_free_ready: 'Free source ready (over your own network)',
+      ai_free_hint: 'No sign-up, no cost — just type; the answer travels over your own network.',
       ai_setup_key: 'Add a free model key',
-      ai_setup_ask_admin: 'No key yet (ask the admin)',
+      ai_setup_ask_admin: 'Works without a key (ask the admin for more)',
       ai_setup_hint: 'Paste a free relay key — it takes effect immediately',
       ai_setup_admin_only: 'Only the admin can configure this',
       relay_unavailable: 'The relay is temporarily unavailable',
@@ -5100,6 +5104,10 @@
       const g = state.groups.find(x => Number(x.id) === Number(group_id));
       if (g) g.owner_id = owner_id;
     });
+    s.on('ai:relay', (d) => {
+      // 私聊里的 Jacky Bot 也走这条路：服务器没源了，让这台设备去问。
+      if (d && d.ticket) aiRelayRun(d.ticket, d.candidates);
+    });
     // Qwen 给这条对话起好名字了 —— 把列表里那一条改掉
     s.on('ai:chat-title', ({ chat_id, title } = {}) => {
       if (!title) return;
@@ -6166,7 +6174,8 @@
     return '<button type="button" class="ai-setup-btn" id="ai-setup-btn">' + escapeHtml(t('ai_setup_key')) + '</button>';
   }
   function aiWelcomeHtml() {
-    return '<div class="ai-welcome"><p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p>' + aiSetupBtnHtml() + '</div>';
+    return '<div class="ai-welcome"><p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p>' +
+      '<p class="ai-welcome-hint">' + escapeHtml(t('ai_free_hint')) + '</p>' + aiSetupBtnHtml() + '</div>';
   }
   // 手机版的顶栏显示当前对话的名字(照 P1),桌面版还是「Qwen」。
   function aiUpdateHeadTitle() {
@@ -6321,6 +6330,64 @@
     }
   }
 
+  // ============================================================
+  // 客户端直连 —— 用自己的网络去问免密钥源
+  // ------------------------------------------------------------
+  // 机房 IP 被公共端点限流，用户自己的设备没有这问题：
+  // 让浏览器直接去问（上游都发 CORS 头），再把答案交给服务器存起来。
+  // 用户不用注册、不用付费、不用配密钥。
+  // ============================================================
+  async function aiRelayFetch(c) {
+    const r = await fetch(c.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(c.body)
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json().catch(() => null);
+    const ch = j && j.choices && j.choices[0];
+    const m = ch && (ch.message || ch);
+    let text = '';
+    if (m) {
+      if (typeof m.content === 'string') text = m.content;
+      else if (Array.isArray(m.content)) {
+        text = m.content.map((x) => (x && (x.text || x.content)) || '').join('');
+      } else if (m.text) text = m.text;
+    }
+    text = String(text || '').trim();
+    if (!text) throw new Error('empty answer');
+    return {
+      text,
+      reasoning: String((m && (m.reasoning_content || m.reasoning)) || ''),
+      model: c.model || ''
+    };
+  }
+
+  async function aiRelayPost(ticket, payload) {
+    try {
+      await fetch(API_BASE + '/api/ai/relay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.token },
+        body: JSON.stringify(Object.assign({ ticket }, payload || {}))
+      });
+    } catch (_) {}
+  }
+
+  // 挨个试：第一个答上来的就用它，全挂了再告诉服务器。
+  async function aiRelayRun(ticket, candidates) {
+    let last = 'no answer';
+    for (const c of (candidates || [])) {
+      try {
+        const out = await aiRelayFetch(c);
+        await aiRelayPost(ticket, { text: out.text, reasoning: out.reasoning, model: out.model });
+        return;
+      } catch (e) {
+        last = String((e && e.message) || e);
+      }
+    }
+    await aiRelayPost(ticket, { error: last });
+  }
+
   async function aiCheckStatus() {
     try {
       const r = await api('/ai/status');
@@ -6342,6 +6409,9 @@
         );
       } else if (readyCount) {
         aiSetStatus(t('models_available', readyCount), 'ok');
+      } else if (r.clientRelay) {
+        // 不用配密钥也能聊 —— 走用户自己的网络。
+        aiSetStatus(t('ai_free_ready'), 'ok');
       } else {
         aiSetStatus(t('no_qwen_source'), 'warn');
       }
@@ -6579,6 +6649,9 @@
               log.appendChild(note);
               aiAutoScroll();
             }
+          } else if (j.type === 'relay') {
+            // 服务器的源都被限流了 → 用自己的网络去问，拿到答案服务器再收下。
+            aiRelayRun(j.ticket, j.candidates);
           } else if (j.type === 'reasoning') {
             // The upstream likes to open with a newline or two; those would
             // show up as a blank first line inside the reasoning card.

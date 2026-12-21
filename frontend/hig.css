@@ -385,3 +385,99 @@ body .msg-action-bar {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+
+/* ------------------------------------------------------------
+   11. 二级页面统一玻璃 —— 一个模糊值，所有次级界面一样
+   ------------------------------------------------------------
+   「二级页面」= 盖在聊天之上的那些界面：通知中心的三块面板、AI 对话区、
+   日常详情、弹窗、抽屉、下拉菜单、长按菜单、消息操作条、登录卡，
+   以及左栏的二级面板（发现 / 日常 / 设置 / 助手会话列表）。
+   之前它们各自为政 —— 有的 blur(10.4px)、有的 blur(23.4px)、有的干脆
+   一点模糊都没有，一页一个样，看着不像一套东西。现在统一成一个值。
+
+   圆角怎么保住：backdrop-filter 直接写在元素上，模糊的背景会溢出成
+   方块（Chrome / Safari 都一样），圆角就没了。所以模糊走 ::before
+   伪元素，父级 overflow:hidden 把它裁回圆角里。
+
+   同一个值放在变量里：550C 终端主题和「系统要减少透明度」把它关成
+   none 就行，不用把选择器再抄一遍。
+   ------------------------------------------------------------ */
+body {
+  --vvc-sec-glass: blur(16px) saturate(175%);
+}
+body.theme-550c { --vvc-sec-glass: none; }
+@media (prefers-reduced-transparency: reduce) {
+  body { --vvc-sec-glass: none; }
+}
+
+/* ---- 有圆角的浮层：模糊放在伪元素里，父级负责把方块裁回圆角 ---- */
+body .modal-card,
+body .theme-menu,
+body .mobile-menu-sheet,
+body .msg-action-bar,
+body .auth-card,
+body .notice-rail,
+body .notice-list,
+body .notice-detail {
+  /* 元素自己不能再有 backdrop-filter —— 有的话它就成了 backdrop root，
+     伪元素只能采样到它自己的底色，模糊就白做了。 */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  isolation: isolate;
+  overflow: hidden;
+}
+/* 这几个本来没有定位，伪元素得有块「定位的爹」才不会被撑到满屏 */
+body .modal-card,
+body .auth-card,
+body .notice-rail,
+body .notice-list,
+body .notice-detail { position: relative; }
+body .modal-card::before,
+body .theme-menu::before,
+body .mobile-menu-sheet::before,
+body .msg-action-bar::before,
+body .auth-card::before,
+body .notice-rail::before,
+body .notice-list::before,
+body .notice-detail::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: var(--vvc-sec-glass);
+  -webkit-backdrop-filter: var(--vvc-sec-glass);
+}
+
+/* ---- 右栏的二级页面（AI 对话区 / 日常详情）：整块都是玻璃 ----
+   圆角由右栏自己裁（.right-pane 有 overflow:hidden + 22px 圆角），
+   所以这里直接写 backdrop-filter 就行。 */
+body .ai-view,
+body .moment-view {
+  backdrop-filter: var(--vvc-sec-glass);
+  -webkit-backdrop-filter: var(--vvc-sec-glass);
+}
+
+/* ---- 左栏的二级页面：侧栏整块玻璃 ----
+   只在二级页面时糊（data-mode 不是 chats）—— 聊天页那栏不动。
+   侧栏本来就有 ::before（顶上那道高光），模糊这层改用 ::after。 */
+body .list-pane:not([data-mode='chats']) {
+  isolation: isolate;
+  overflow: hidden;
+}
+body .list-pane:not([data-mode='chats'])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: var(--vvc-sec-glass);
+  -webkit-backdrop-filter: var(--vvc-sec-glass);
+}
+
+/* 长按菜单没被伪元素接住（它现在是死样式），直接对齐同一个值 */
+body .ctx-menu {
+  backdrop-filter: var(--vvc-sec-glass);
+  -webkit-backdrop-filter: var(--vvc-sec-glass);
+}
+

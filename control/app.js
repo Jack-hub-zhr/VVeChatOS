@@ -757,6 +757,36 @@
     updLen();
   }
 
+  // 自动翻英文 —— 走管理员自己的网络。
+  // 机房 IP（Render 出口）被 MyMemory 限流，管理员的浏览器反而没事。
+  // MyMemory 一次只吃 500 字节，长文按句号切开分次翻。
+  async function translateToEn(text) {
+    const chunks = [];
+    let rest = String(text || '').trim();
+    while (rest.length) {
+      if (rest.length <= 300) { chunks.push(rest); break; }
+      let cut = rest.lastIndexOf('。', 300);
+      if (cut < 120) cut = rest.lastIndexOf('\n', 300);
+      if (cut < 120) cut = 300;
+      chunks.push(rest.slice(0, cut + 1));
+      rest = rest.slice(cut + 1).trim();
+    }
+    const out = [];
+    for (const c of chunks) {
+      const u = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(c) + '&langpair=zh-CN|en-US';
+      const r = await fetch(u);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      let t = String((j.responseData && j.responseData.translatedText) || '');
+      // 配额用完时它会把警告塞在译文里 —— 那不是译文
+      if (!t || /MYMEMORY WARNING/i.test(t)) throw new Error('translate failed');
+      const d = document.createElement('textarea');
+      d.innerHTML = t;                       // 解 HTML 实体
+      out.push(d.value);
+    }
+    return out.join('\n');
+  }
+
   // 全体通报 —— 发给所有人，铃铛里都会收到。
   const announceBtn = $('#btn-announce');
   if (announceBtn) {
@@ -764,6 +794,21 @@
       const box = announceBox;
       const text = (box.value || '').trim();
       if (!text) { toast('通报内容不能为空'); box.focus(); return; }
+      // 英文版没填就自动翻 —— 翻好先摆在框里，管理员看得见再确认。
+      let textEn = (announceBoxEn ? (announceBoxEn.value || '').trim() : '');
+      if (!textEn && /[\u4e00-\u9fa5]/.test(text)) {
+        announceBtn.disabled = true;
+        try {
+          textEn = await translateToEn(text);
+          if (announceBoxEn) announceBoxEn.value = textEn;
+        } catch (e) {
+          // 翻不了就照发 —— 服务器会后台再翻一次
+          console.warn('[announce] 自动翻译没成功，交给服务器后台翻', e);
+          textEn = '';
+        } finally {
+          announceBtn.disabled = false;
+        }
+      }
       const ok = await askConfirm(
         '发给所有人',
         '这条通报会出现在每一个用户的铃铛里，未读时铃铛上会有角标。确定发送吗？',
@@ -774,7 +819,7 @@
       try {
         if (!await ensureStepUp()) return;
         const r = await api('/api/control/broadcast', {
-          method: 'POST', body: { text, textEn: (announceBoxEn ? (announceBoxEn.value || '').trim() : '') },
+          method: 'POST', body: { text, textEn },
           headers: { 'X-Step-Up': stepUpToken },
         });
         box.value = '';

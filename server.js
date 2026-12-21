@@ -16,11 +16,11 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Database = require('better-sqlite3');
 const { Server: SocketIOServer } = require('socket.io');
+const crypto = require('crypto');
 const { createFirewall } = require('./firewall.js');
 const { realIp, realIpOf, validateChatInput, createChatRateLimiter, escapeHtml, CHAT_MAX_IMAGE } = require('./security-core.js');
 const { inKeepaliveWindow, keepaliveActive, keepaliveEnabled, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS } = require('./keepalive-window.js');
 const { makeSectionSplitter, THINK_HEAD, ANSWER_HEAD, stripThinkLabel } = require('./reasoning-split.js');
-const crypto = require('crypto');
 const authCrypto = require('./auth-crypto.js');
 
 const PORT = process.env.PORT || 3000;
@@ -624,7 +624,7 @@ function mentionsAssistant(text) {
 }
 
 // Ask the model, with the group chat as the context.
-async function assistantAnswer(question, context, kind) {
+async function assistantAnswer(question, context, kind, requesterId) {
   // 刚被限速的源先跳过 —— 配额要等到重置日才回来。
   const ready = aiModelCatalog().filter((m) => m.ready);
   const catalog = ready.filter((m) => !aiSourceCooling(m.id));
@@ -668,6 +668,29 @@ async function assistantAnswer(question, context, kind) {
     ? '（群里正在聊天，你安静地插一句。）'
     : String(question || '').slice(0, 2000);
   messages.push({ role: 'user', content: ask });
+
+  // 让发起者自己的设备去问免密钥源（它的 IP 没被限流）。
+  // 私聊里的自动回复、群里 @ 助手，都靠这条路继续能说话。
+  let relayTried = false;
+  const tryRelay = async () => {
+    if (relayTried || !requesterId || !io) return null;
+    relayTried = true;
+    const relayList = aiRelayBuildList(messages, { thinking: false, level: 'low' });
+    if (!relayList.length) return null;
+    const { ticket, promise } = aiRelayCreate(requesterId);
+    try { io.to(`user:${requesterId}`).emit('ai:relay', { ticket, candidates: relayList }); } catch (_) {}
+    const got = await promise;
+    const text = String((got && got.text) || '').trim();
+    if (!text) return null;
+    console.log('[VVeChat] assistant answered via the client relay');
+    return text;
+  };
+
+  // 只有免密钥源时，服务器这边基本没戏 —— 先让用户自己的设备上。
+  if (!catalog.some((e) => !!aiProviderKey(e.provider))) {
+    const early = await tryRelay();
+    if (early) return early;
+  }
 
   for (const entry of catalog) {
     const provider = QWEN_PROVIDERS[entry.provider];
@@ -732,6 +755,8 @@ async function assistantAnswer(question, context, kind) {
       console.warn('[VVeChat] assistant answer failed on', entry.id, e.message);
     }
   }
+  const relayed = await tryRelay();
+  if (relayed) return relayed;
   console.warn('[VVeChat] assistant: every source failed');
   return null;
 }
@@ -1692,6 +1717,9 @@ const QWEN_PROVIDERS = {
     path: '/chat/completions',
     needKey: false,
     env: [],
+    // 浏览器可以直接问它（上游发 CORS 头）—— 机房 IP 的年度额度早被用光了，
+    // 用户自己的 IP 才是新的。
+    clientCapable: true,
     note: '匿名可用，无需密钥；同一 IP 每个模型 2 次/分钟',
     noteEn: 'Works anonymously with no key; 2 requests per minute per model per IP'
   },
@@ -1742,6 +1770,7 @@ const QWEN_PROVIDERS = {
     path: '',
     needKey: false,
     env: ['POLLINATIONS_API_KEY'],
+    clientCapable: true,
     note: '全免费、无需密钥；偶尔排队',
     noteEn: 'Completely free, no key needed; occasional queueing'
   },
@@ -1999,6 +2028,72 @@ function buildQwenBody(entry, opts) {
   if (entry.search === 'provider' && opts.search) body.enable_search = true;
 
   return body;
+}
+
+// ============================================================
+// 客户端直连 —— 让用户自己的设备去问免密钥源
+// ------------------------------------------------------------
+// 机房 IP（Render 出口）被公共端点限流得厉害：OVH 的年度额度早被人
+// 用光，Pollinations 又时不时 400。但用户自己的设备是住宅 IP，没这问题
+// —— 所以由浏览器直接去问（这两个源都发 CORS 头），拿到答案再交给
+// 服务器存起来。用户不用注册、不用付费、不用配密钥。
+//
+// 票据：一次性、带 TTL、只认发起人 —— 免得有人拿别人的票往里塞内容。
+// ============================================================
+const AI_RELAY_TICKETS = new Map();
+const AI_RELAY_TTL_MS = 90000;
+
+function aiRelayCreate(userId) {
+  const ticket = crypto.randomBytes(16).toString('hex');
+  let resolve;
+  const promise = new Promise((r) => { resolve = r; });
+  const rec = { userId: String(userId), resolve };
+  AI_RELAY_TICKETS.set(ticket, rec);
+  const timer = setTimeout(() => {
+    if (AI_RELAY_TICKETS.get(ticket) !== rec) return;
+    AI_RELAY_TICKETS.delete(ticket);
+    rec.resolve({ error: 'timeout' });
+  }, AI_RELAY_TTL_MS);
+  if (timer.unref) timer.unref();
+  return { ticket, promise };
+}
+
+// 票据只能用一次，而且必须是发起人本人来交答案。
+function aiRelaySettle(ticket, userId, payload) {
+  const rec = AI_RELAY_TICKETS.get(String(ticket || ''));
+  if (!rec) return false;
+  if (rec.userId !== String(userId)) return false;
+  AI_RELAY_TICKETS.delete(ticket);
+  rec.resolve(payload || {});
+  return true;
+}
+
+// 能在浏览器里直接问的免密钥源（上游都发 CORS 头）。
+// 客户端按这个列表挨个试，第一个答上来的就用它。
+function aiRelayBuildList(messages, opts) {
+  const out = [];
+  for (const m of aiModelCatalog()) {
+    const p = QWEN_PROVIDERS[m.provider];
+    if (!p || !p.clientCapable || !aiProviderReady(m.provider)) continue;
+    const body = buildQwenBody(m, {
+      messages, thinking: !!(opts && opts.thinking), level: (opts && opts.level) || 'medium', search: false
+    });
+    body.stream = false;                 // 客户端一次性拿回整段
+    out.push({
+      url: aiProviderUrl(m.provider), body,
+      model: m.model, provider: m.provider, label: p.label
+    });
+  }
+  return out;
+}
+
+// 有没有能在浏览器里直接问的免密钥源
+function aiRelayReady() {
+  for (const m of aiModelCatalog()) {
+    const p = QWEN_PROVIDERS[m.provider];
+    if (p && p.clientCapable && aiProviderReady(m.provider)) return true;
+  }
+  return false;
 }
 
 // Strip tags from an HTML snippet.
@@ -2563,6 +2658,62 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
   };
   const out = wantTitle ? gate : res;
 
+  // ---- 让用户自己的设备去问免密钥源 ----
+  // 机房 IP 被公共端点限流，用户自己的设备是住宅 IP，没这问题。
+  // 服务器上配了密钥的源更好（更快更稳），那种情况先跑引擎链；
+  // 只剩免密钥源时让设备先上 —— 先在服务器上白等一分钟没意义。
+  let relayList = null;
+  let relayTried = false;
+  const tryRelay = async () => {
+    if (relayTried) return false;
+    relayTried = true;
+    if (!relayList) {
+      if (wantSearch) { try { await getSearchCtx(); } catch (_) {} }
+      const relaySystem = BASE_SYSTEM + REASONING_HIDDEN + (searchCtx ? searchCtx : '');
+      relayList = aiRelayBuildList(
+        [{ role: 'system', content: relaySystem }].concat(msgs),
+        { thinking: wantThink, level: thinkLevel }
+      );
+    }
+    if (!relayList.length) return false;
+    const { ticket, promise } = aiRelayCreate(req.user.id);
+    try { res.write(JSON.stringify({ type: 'relay', ticket, candidates: relayList }) + '\n'); } catch (_) {}
+    const got = await promise;
+    const text = String((got && got.text) || '').trim();
+    if (!text) {
+      errors.push('客户端直连也没答上来：' + String((got && got.error) || 'no answer'));
+      return false;
+    }
+    // 客户端是一次性把整段交回来的，标题那行只能事后认。
+    let title = null;
+    let answer = text;
+    if (wantTitle) {
+      const first = text.replace(/^[\s\u3000]+/, '').split('\n')[0];
+      title = parseTitleLine(first, msgIsZh);
+      const stripped = stripTitleLine(text, msgIsZh);
+      if (stripped) answer = stripped;
+    }
+    try {
+      res.write(JSON.stringify({
+        type: 'source', source: 'client', provider: 'Jacky Bot',
+        label: 'Jacky Bot', free: true, fallback: false
+      }) + '\n');
+    } catch (_) {}
+    const reasoning = String((got && got.reasoning) || '').trim();
+    if (reasoning) {
+      try { res.write(JSON.stringify({ type: 'reasoning', text: reasoning }) + '\n'); } catch (_) {}
+    }
+    forwardDelta(answer);
+    aiSaveTurn(chatId, req.user.id, userMsg, reasoning, answer, String((got && got.model) || ''));
+    if (title && chatId) aiApplyChatTitle(chatId, req.user.id, title);
+    try { res.write(JSON.stringify({ type: 'done', source: 'client', error: null, chatId: chatId || null }) + '\n'); } catch (_) {}
+    try { res.end(); } catch (_) {}
+    return true;
+  };
+
+  const hasKeyedSource = chain.some((m) => !!aiProviderKey(m.provider));
+  if (!hasKeyedSource && await tryRelay()) return;
+
   for (let i = 0; i < chain.length; i++) {
     const entry = chain[i];
     const provider = QWEN_PROVIDERS[entry.provider];
@@ -2701,16 +2852,7 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
           const savedContent = wantTitle ? stripTitleLine(turnContent, msgIsZh) : turnContent;
           aiSaveTurn(chatId, req.user.id, userMsg, turnReasoning, savedContent, entry.model);
           // 模型给了标题 → 当成这条对话的名字,推给前端改列表
-          if (pendingTitle && chatId) {
-            try {
-              const upd = db.prepare(
-                "UPDATE ai_chats SET title = ?, title_mode = 'named', updated_at = ? WHERE id = ? AND user_id = ? AND title_mode = 'auto'"
-              ).run(pendingTitle, now(), chatId, req.user.id);
-              if (upd.changes) {
-                try { io.to(`user:${req.user.id}`).emit('ai:chat-title', { chat_id: chatId, title: pendingTitle }); } catch (_) {}
-              }
-            } catch (_) {}
-          }
+          if (pendingTitle && chatId) aiApplyChatTitle(chatId, req.user.id, pendingTitle);
           try { res.write(JSON.stringify({ type: 'done', source: entry.provider, error: null, chatId: chatId || null }) + '\n'); } catch (_) {}
           try { res.end(); } catch (_) {}
           return;
@@ -2751,6 +2893,7 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
     // right after it refused us is what gets the whole IP throttled.
     await new Promise(r => setTimeout(r, 600));
   }
+  if (await tryRelay()) return;
   try {
     // Keep the message short — the raw upstream JSON is unreadable on a
     // phone and used to fill the whole screen with red text.
@@ -2759,22 +2902,37 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
       type: 'error',
       // 说人话：免费源都在限流/额度用完时，告诉用户下一步该做什么。
       message: msgIsZh
-        ? '免费源都在限流或额度用完了（' + reason + '）。去「AI → 接入免费模型密钥」接一个免费源就能立刻恢复。'
-        : 'Every free source is rate-limited or out of quota (' + reason + '). Add a free API key under AI → Free model keys and it works right away.',
+        ? '免密钥源这次都没答上来（' + reason + '）—— 你自己的网络也试过了。过会儿再问一次，或者接一个免费模型密钥。'
+        : 'No free source answered this time (' + reason + ') — your own network was tried too. Try again in a bit, or add a free model key.',
       detail: errors.slice(0, 6)
     }) + '\n');
     res.end();
   } catch (_) {}
 });
 
+// 客户端直连的结果回传：浏览器自己问到了答案，交给服务器存进对话。
+app.post('/api/ai/relay', rateLimit('write'), authRequired, (req, res) => {
+  const b = req.body || {};
+  const ok = aiRelaySettle(b.ticket, req.user.id, {
+    text: String(b.text || '').slice(0, 8000),
+    reasoning: String(b.reasoning || '').slice(0, 8000),
+    model: String(b.model || '').slice(0, 60),
+    error: b.error ? String(b.error).slice(0, 200) : ''
+  });
+  res.json({ ok });
+});
+
 // Report the catalogue and which providers are configured (no keys leaked).
 app.get('/api/ai/status', authRequired, (req, res) => {
   const models = aiModelCatalog();
   const ready = models.filter((m) => m.ready);
+  // 免密钥源也能用 —— 走用户自己的网络，不用服务器扛。
+  const clientReady = aiRelayReady();
   // 用户只看到一个「Jacky Bot」—— 底下用哪个引擎是服务端的事,
   // 不该摆一排 Qwen 型号让用户挑。thinking:'budget' = 可选思考档位。
   res.json({
-    ok: ready.length > 0,
+    ok: ready.length > 0 || clientReady,
+    clientRelay: clientReady,
     defaultModel: JACKY_MODEL_ID,
     models: [{
       id: JACKY_MODEL_ID,
@@ -2862,6 +3020,19 @@ function stripTitleLine(content, isZh) {
 // one account can never read another's AI history.
 function aiChatOwned(chatId, userId) {
   return db.prepare('SELECT * FROM ai_chats WHERE id = ? AND user_id = ?').get(Number(chatId), Number(userId));
+}
+
+// 把模型给的第一行当成本对话的名字（只在这一轮、且用户没手动改过时）。
+function aiApplyChatTitle(chatId, userId, title) {
+  if (!chatId || !title) return;
+  try {
+    const upd = db.prepare(
+      "UPDATE ai_chats SET title = ?, title_mode = 'named', updated_at = ? WHERE id = ? AND user_id = ? AND title_mode = 'auto'"
+    ).run(title, now(), chatId, userId);
+    if (upd.changes) {
+      try { io.to(`user:${userId}`).emit('ai:chat-title', { chat_id: chatId, title }); } catch (_) {}
+    }
+  } catch (_) {}
 }
 
 // Persist one turn (user message + the model's answer) and touch the chat.
@@ -4164,7 +4335,7 @@ app.post('/api/messages', rateLimit('write'), authRequired, chatGuard, (req, res
     const typingOn = { conv_type: 'group', conv_id: String(gid), uid: assistantId, username: ASSISTANT_NAME };
     try { if (io) io.to(`group:${gid}`).emit('typing:start', typingOn); } catch (e) { }
     const stopTyping = () => { try { if (io) io.to(`group:${gid}`).emit('typing:stop', typingOn); } catch (e) { } };
-    assistantAnswer(question, context).then((answer) => {
+    assistantAnswer(question, context, undefined, req.user.id).then((answer) => {
       stopTyping();
       if (!answer) {
         // Say so in the group — silence reads like the message was lost.
@@ -4208,7 +4379,7 @@ app.post('/api/messages', rateLimit('write'), authRequired, chatGuard, (req, res
     pendingDm.set(cid, { token, timer });
     toRooms('typing:start');
     const stopTyping = () => toRooms('typing:stop');
-    assistantAnswer(String(content), context, 'dm').then((answer) => {
+    assistantAnswer(String(content), context, 'dm', req.user.id).then((answer) => {
       const cur = pendingDm.get(cid);
       if (!cur || cur.token !== token) return;   // 已经被更新的一轮顶掉了
       pendingDm.delete(cid);
