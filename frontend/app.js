@@ -359,6 +359,7 @@
       no_friend_requests: '暂无好友申请',
       new_message: '新消息',
       popup_hint: '点击打开对话 · 5 秒后自动关闭',
+      popup_hint_open: '点空白处关闭 · 可以直接回一句',
       quick_reply_ph: '快速回复…',
 
       ai_model_title: '选择模型',
@@ -842,6 +843,7 @@
       no_friend_requests: 'No friend requests',
       new_message: 'New message',
       popup_hint: 'Tap to open · closes in 5s',
+      popup_hint_open: 'Tap outside to close · reply right here',
       quick_reply_ph: 'Quick reply…',
 
       ai_model_title: 'Choose a model',
@@ -5310,13 +5312,16 @@
       if (!d) return;
       closeMessageBanner();
       // 点横幅 → 弹出快速回复窗(带输入框和最近几条)。
-      showMessagePopup(d.msg, d.peerId);
+      showMessagePopup(d.msg, d.peerId, true);
     });
   }
 
-  async function showMessagePopup(msg, peerId) {
+  // sticky = 用户自己点开的（展开状态）：不再自动收起，一直显示到用户关掉它。
+  // 没点开的那种（对方同意好友申请之类的弹窗）还是 5 秒自己收回去。
+  async function showMessagePopup(msg, peerId, sticky) {
     const box = $('#msg-popup');
     if (!box) return;
+    const keep = !!sticky;
     const d = describeIncoming(msg, peerId);
     const { convType, convId, title, avatarHtml, avatarBg, isGroup } = d;
 
@@ -5330,9 +5335,9 @@
     const badge = $('#msg-popup-badge');
     if (badge) badge.textContent = lang === 'en' ? 'New message' : '新消息';
     const hint = $('#msg-popup-hint');
-    if (hint) hint.textContent = lang === 'en'
-      ? 'Tap to open the chat · closes in 5s'
-      : '点击打开对话 · 5 秒后自动关闭';
+    if (hint) hint.textContent = keep
+      ? t('popup_hint_open')
+      : (lang === 'en' ? 'Tap to open the chat · closes in 5s' : '点击打开对话 · 5 秒后自动关闭');
 
     _msgPopupData = { convType, convId, title, isGroup };
 
@@ -5353,9 +5358,18 @@
     if (_msgPopupTimer) clearTimeout(_msgPopupTimer);
     if (_msgPopupTick) clearInterval(_msgPopupTick);
     box.classList.remove('hidden');
+    box.classList.toggle('sticky', keep);
     // 下一帧再加 show，才有进场动画
     requestAnimationFrame(() => box.classList.add('show'));
 
+    if (keep) {
+      // 展开了：不再倒计时，也不再自动收起 —— 用户说了算。
+      const countEl = $('#msg-popup-count');
+      const barEl = $('#msg-popup-bar');
+      if (countEl) countEl.textContent = '';
+      if (barEl) barEl.style.transform = 'scaleX(0)';
+      return;
+    }
     const t0 = Date.now();
     const countEl = $('#msg-popup-count');
     const barEl = $('#msg-popup-bar');

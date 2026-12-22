@@ -5883,6 +5883,9 @@ body.theme-dark .mention-preview .cancel:hover {
   color: var(--muted);
   line-height: 1.35;
 }
+/* 展开状态：用户自己点开的，不再倒计时、不再自动收起 —— 那两样就藏了 */
+.msg-popup.sticky .msg-popup-count,
+.msg-popup.sticky .msg-popup-progress { display: none; }
 
 /* ---- 中间：聊天记录 ---- */
 .msg-popup-log {
