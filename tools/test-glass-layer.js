@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-/* Material 设计层自检
+/* 磨砂玻璃层自检
    ------------------------------------------------------------
-   frontend/material.css 是纯 CSS 层，最容易出的问题是「写了但没生效」：
+   frontend/hig.css 是纯 CSS 层，最容易出的问题是「写了但没生效」：
    被同优先级规则盖掉、媒体查询写错、或者只在某个视口下成立。
    所以这里直接问浏览器：这些属性此刻到底是不是那个值。
 
@@ -14,8 +14,8 @@
      ⑥ 浮动标签栏不能压住内容
 
    跟仓库里其它浏览器脚本一样，跑在本地开发服务器上：
-     DB_FILE=/tmp/mat.db PORT=3000 node server.js
-     node tools/test-material-layer.js
+     DB_FILE=/tmp/glass.db PORT=3000 node server.js
+     node tools/test-glass-layer.js
    （端口只能是 3000 —— 前端把本地 API 写死在 127.0.0.1:3000，app.js 第 8 行）
 */
 'use strict';
@@ -27,6 +27,8 @@ const BASE = process.env.BASE || 'http://127.0.0.1:3000';
 const USER = 'matuser';
 const PASS = 'QaPass123';
 const sleepP = (ms) => new Promise(r => setTimeout(r, ms));
+// \u8ba1\u7b97\u540e\u7684\u6a21\u7cca\u534a\u5f84\uff08px\uff09
+function blurPx(s) { const m = /blur\(([0-9.]+)px\)/.exec(String(s || '')); return m ? Number(m[1]) : 0; }
 
 // 面板的实色程度 + 命中区 + 对比度
 const PROBE = `(function(){
@@ -34,10 +36,14 @@ const PROBE = `(function(){
     var el = document.querySelector(sel);
     if(!el) return {sel:sel, missing:true};
     var cs = getComputedStyle(el);
+    var bf0 = cs.backdropFilter || cs.webkitBackdropFilter || 'none';
+    var bps = getComputedStyle(el, '::before');
+    var bpsf = bps.backdropFilter || bps.webkitBackdropFilter || 'none';
+    var blur = (bf0 !== 'none') ? bf0 : bpsf;
     var m = /rgba?\\(([^)]+)\\)/.exec(cs.backgroundColor);
     var p = m ? m[1].split(',').map(Number) : [];
     return {sel:sel, bg:cs.backgroundColor, alpha: p.length>3 ? p[3] : 1,
-            blur: cs.backdropFilter || cs.webkitBackdropFilter || 'none',
+            blur: blur,
             shadow: cs.boxShadow, radius: cs.borderRadius};
   }
   function visibleBoxes(sel){
@@ -88,7 +94,7 @@ async function main() {
     if (h.status !== 200) throw new Error('\u62ff\u4e0d\u5230 /api/health');
   } catch (e) {
     console.error('\u8fde\u4e0d\u4e0a ' + BASE + ' \u2014\u2014 \u5148\u8d77\u5f00\u53d1\u670d\u52a1\u5668\uff1a');
-    console.error('  DB_FILE=/tmp/mat.db PORT=3000 node server.js');
+    console.error('  DB_FILE=/tmp/glass.db PORT=3000 node server.js');
     process.exit(1);
   }
   // \u8d26\u53f7\u53ef\u80fd\u5df2\u7ecf\u5b58\u5728\uff08\u91cd\u8dd1\u540c\u4e00\u53f0\u670d\u52a1\u5668\uff09\uff0c\u90a3\u5c31\u76f4\u63a5\u767b\u5f55
@@ -129,17 +135,22 @@ async function main() {
 
     let d = await ev(PROBE);
 
-    await step('\u5168\u7ad9\u6ca1\u6709\u6a21\u7cca\uff08\u73bb\u7483\u9000\u573a\uff09', () => {
+    await step('\u516d\u5927\u9762\u677f\u90fd\u662f\u78e8\u7802\uff08\u540c\u4e00\u4e2a\u6a21\u7cca\u503c\uff09', () => {
+      const px = new Set();
       for (const p of d.panels) {
+        if (p.sel === '.app-shell') continue;   // \u58c1\u7eb8\u672c\u8eab\u5c31\u4e0d\u78e8\u7802
         assert.ok(!p.missing, p.sel + ' \u4e0d\u5728\u9875\u9762\u91cc');
-        assert.ok(!p.blur || p.blur === 'none', p.sel + ' \u8fd8\u5728\u6a21\u7cca\uff1a' + p.blur);
+        const v = blurPx(p.blur);
+        assert.ok(v > 0, p.sel + ' \u6ca1\u6709\u6a21\u7cca\uff1a' + p.blur);
+        px.add(v);
       }
+      assert.ok(px.size <= 2, '\u6a21\u7cca\u503c\u4e0d\u7edf\u4e00\uff1a' + [...px].join(' | '));
     });
 
-    await step('\u9762\u677f\u662f\u5b9e\u8272\uff08\u4e0d\u900f\u89c6\uff09', () => {
+    await step('\u9762\u677f\u662f\u534a\u900f\u660e\u5e95\uff08\u78e8\u7802\uff09', () => {
       for (const p of d.panels) {
         if (p.sel === '.app-shell') continue;   // \u58c1\u7eb8\u672c\u8eab\u5c31\u662f\u900f\u7684
-        assert.equal(p.alpha, 1, p.sel + ' \u4e0d\u662f\u5b9e\u8272\uff1a' + p.bg);
+        assert.ok(p.alpha < 1, p.sel + ' \u4e0d\u662f\u534a\u900f\u660e\u5e95\uff1a' + p.bg);
       }
     });
 

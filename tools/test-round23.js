@@ -105,35 +105,35 @@ async function main() {
     await shot('05-ai-panel');
   });
 
-  console.log('\n[2] Material：六大面板实色 + elevation，没有模糊');
-  await step('rail / list / right / 通知中心三块都是实色，没有 backdrop-filter', async () => {
-    const s = await ev("(()=>{const sel=['.rail-pane','.list-pane','.right-pane','.notice-rail','.notice-list','.notice-detail'];return sel.map(q=>{const e=document.querySelector(q); if(!e) return {q,missing:true}; const c=getComputedStyle(e); const m=/rgba?\\(([^)]+)\\)/.exec(c.backgroundColor); const p=m?m[1].split(',').map(x=>parseFloat(x)):[]; return {q, bg:c.backgroundColor, alpha:p.length>3?p[3]:1, blur:c.backdropFilter||c.webkitBackdropFilter, shadow:c.boxShadow};});})()");
+  console.log('\n[2] 磨砂玻璃：六大面板同一块材质');
+  await step('rail / list / right / 通知中心三块都是同一块磨砂', async () => {
+    const s = await ev("(()=>{const sel=['.rail-pane','.list-pane','.right-pane','.notice-rail','.notice-list','.notice-detail'];return sel.map(q=>{const e=document.querySelector(q); if(!e) return {q,missing:true}; const c=getComputedStyle(e); const bps=getComputedStyle(e,'::before'); const bpsf=(bps.backdropFilter||bps.webkitBackdropFilter||'none'); const bf0=(c.backdropFilter||c.webkitBackdropFilter||'none'); const bf=(bf0!=='none')?bf0:bpsf; const m=/rgba?\\(([^)]+)\\)/.exec(c.backgroundColor); const p=m?m[1].split(',').map(x=>parseFloat(x)):[]; const bm=/blur\\(([0-9.]+)px\\)/.exec(bf); return {q, bg:c.backgroundColor, alpha:p.length>3?p[3]:1, blur:bf, px:bm?Number(bm[1]):0, shadow:c.boxShadow};});})()");
     for (const p of s) {
       assert.ok(!p.missing, p.q + ' 不在页面里');
-      assert.ok(p.alpha === 1, p.q + ' 不是实色：' + p.bg);
-      assert.ok(!p.blur || p.blur === 'none', p.q + ' 还有模糊：' + p.blur);
+      assert.ok(p.px > 0, p.q + ' 没有磨砂模糊：' + p.blur);
+      assert.ok(p.alpha < 1, p.q + ' 不是半透明底：' + p.bg);
     }
   });
-  await step('通知中心的三块面板也换成了实色', async () => {
+  await step('通知中心的三块面板也是同一块磨砂', async () => {
     await ev("(()=>{const b=document.querySelector('#btn-bell'); if(b) b.click(); return 1})()");
     await sleep(1200);
-    const s = await ev("(()=>{const sel=['.notice-rail','.notice-list','.notice-detail'];return sel.map(q=>{const e=document.querySelector(q); if(!e) return {q,missing:true}; const c=getComputedStyle(e); const m=/rgba?\\(([^)]+)\\)/.exec(c.backgroundColor); const p=m?m[1].split(',').map(x=>parseFloat(x)):[]; return {q, bg:c.backgroundColor, alpha:p.length>3?p[3]:1, blur:c.backdropFilter||c.webkitBackdropFilter};});})()");
+    const s = await ev("(()=>{const sel=['.notice-rail','.notice-list','.notice-detail'];return sel.map(q=>{const e=document.querySelector(q); if(!e) return {q,missing:true}; const c=getComputedStyle(e); const bps=getComputedStyle(e,'::before'); const bpsf=(bps.backdropFilter||bps.webkitBackdropFilter||'none'); const bf0=(c.backdropFilter||c.webkitBackdropFilter||'none'); const bf=(bf0!=='none')?bf0:bpsf; const m=/rgba?\\(([^)]+)\\)/.exec(c.backgroundColor); const p=m?m[1].split(',').map(x=>parseFloat(x)):[]; const bm=/blur\\(([0-9.]+)px\\)/.exec(bf); return {q, bg:c.backgroundColor, alpha:p.length>3?p[3]:1, blur:bf, px:bm?Number(bm[1]):0};});})()");
     for (const p of s) {
       assert.ok(!p.missing, p.q + ' 不在页面里');
-      assert.ok(p.alpha === 1, p.q + ' 不是实色：' + p.bg);
-      assert.ok(!p.blur || p.blur === 'none', p.q + ' 还有模糊：' + p.blur);
+      assert.ok(p.px > 0, p.q + ' 没有磨砂模糊：' + p.blur);
+      assert.ok(p.alpha < 1, p.q + ' 不是半透明底：' + p.bg);
     }
     await shot('06-notice-center');
     await ev("(()=>{document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); return 1})()");
     await sleep(600);
   });
-  await step('聊天界面三大面板 = 通知中心同款处理', async () => {
+  await step('聊天界面三大面板 = 通知中心同款磨砂', async () => {
     await ev("(()=>{const b=document.querySelector('.side-nav-item[data-pane=chats]'); if(b) b.click(); return 1})()");
     await sleep(1200);
-    const s = await ev("(()=>{const sel=['.rail-pane','.list-pane','.right-pane'];return sel.map(q=>{const e=document.querySelector(q); const c=getComputedStyle(e); const m=/rgba?\\(([^)]+)\\)/.exec(c.backgroundColor); const p=m?m[1].split(',').map(x=>parseFloat(x)):[]; return {q, alpha:p.length>3?p[3]:1, blur:c.backdropFilter||c.webkitBackdropFilter, radius:c.borderRadius};});})()");
+    const s = await ev("(()=>{const sel=['.rail-pane','.list-pane','.right-pane'];return sel.map(q=>{const e=document.querySelector(q); const c=getComputedStyle(e); const bps=getComputedStyle(e,'::before'); const bpsf=(bps.backdropFilter||bps.webkitBackdropFilter||'none'); const bf0=(c.backdropFilter||c.webkitBackdropFilter||'none'); const bf=(bf0!=='none')?bf0:bpsf; const m=/rgba?\\(([^)]+)\\)/.exec(c.backgroundColor); const p=m?m[1].split(',').map(x=>parseFloat(x)):[]; const bm=/blur\\(([0-9.]+)px\\)/.exec(bf); return {q, alpha:p.length>3?p[3]:1, blur:bf, px:bm?Number(bm[1]):0, radius:c.borderRadius};});})()");
     for (const p of s) {
-      assert.ok(p.alpha === 1, p.q + ' 不是实色');
-      assert.ok(!p.blur || p.blur === 'none', p.q + ' 还有模糊：' + p.blur);
+      assert.ok(p.px > 0, p.q + ' 没有磨砂模糊：' + p.blur);
+      assert.ok(p.alpha < 1, p.q + ' 不是半透明底：' + p.bg);
     }
     await shot('01-chats');
   });
@@ -169,7 +169,8 @@ async function main() {
   });
   await step('一行放四张', async () => {
     const s = await ev("(()=>{const g=document.querySelector('.webhub-grid'); const cs=getComputedStyle(g); const tops=[...document.querySelectorAll('.webhub-card')].map(x=>Math.round(x.getBoundingClientRect().top)); const first=tops.filter(t=>t===tops[0]); return {cols:cs.gridTemplateColumns, firstRow:first.length};})()");
-    assert.ok(String(s.cols).split(' ').length === 4, '不是四列：' + s.cols);
+    const cols = String(s.cols);
+    assert.ok(cols.indexOf('repeat(4') === 0 || cols.split(' ').length === 4, '不是四列：' + cols);
     assert.ok(s.firstRow >= 3, '第一行没排下四张：' + s.firstRow);
   });
   await step('Jack 发布的条目头像位写的是「VVeChat官方」', async () => {
@@ -221,12 +222,12 @@ async function main() {
     assert.ok(s.badge.indexOf('Official') >= 0, '徽标没换成英文：' + s.badge);
     await shot('03-webhub-en');
   });
-  await step('深色模式也走同一套 Material', async () => {
+  await step('深色模式也是同一块磨砂', async () => {
     await ev("(()=>{document.body.classList.add('dark'); return 1})()");
     await sleep(800);
-    const s = await ev("(()=>{const e=document.querySelector('.right-pane'); const c=getComputedStyle(e); const m=/rgba?\\(([^)]+)\\)/.exec(c.backgroundColor); const p=m?m[1].split(',').map(x=>parseFloat(x)):[]; return {alpha:p.length>3?p[3]:1, blur:c.backdropFilter||c.webkitBackdropFilter};})()");
-    assert.ok(s.alpha === 1, '深色下不是实色');
-    assert.ok(!s.blur || s.blur === 'none', '深色下还有模糊');
+    const s = await ev("(()=>{const e=document.querySelector('.right-pane'); const c=getComputedStyle(e); const bps=getComputedStyle(e,'::before'); const bpsf=(bps.backdropFilter||bps.webkitBackdropFilter||'none'); const bf0=(c.backdropFilter||c.webkitBackdropFilter||'none'); const bf=(bf0!=='none')?bf0:bpsf; const m=/rgba?\\(([^)]+)\\)/.exec(c.backgroundColor); const p=m?m[1].split(',').map(x=>parseFloat(x)):[]; const bm=/blur\\(([0-9.]+)px\\)/.exec(bf); return {alpha:p.length>3?p[3]:1, blur:bf, px:bm?Number(bm[1]):0};})()");
+    assert.ok(s.px > 0, '深色下没有磨砂模糊：' + s.blur);
+    assert.ok(s.alpha < 1, '深色下不是半透明底：' + s.bg);
     await shot('04-webhub-dark');
     await ev("(()=>{document.body.classList.remove('dark'); return 1})()");
     await sleep(500);

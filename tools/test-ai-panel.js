@@ -86,9 +86,9 @@ async function main() {
     const bot = await ev(BLUR + "('.ai-bubble.bot')");
     const think = await ev(BLUR + "('.ai-row.think')");
 
-    await step('\u8f93\u5165\u6846\u6ca1\u6709\u6a21\u7cca\uff08\u73bb\u7483\u9000\u573a\uff09', async () => {
+    await step('\u8f93\u5165\u6846\u5c31\u662f\u6a21\u7cca\u7684', async () => {
       assert.ok(composer, '\u91cf\u4e0d\u5230\u8f93\u5165\u6846');
-      assert.equal(composer.px, 0, '\u8f93\u5165\u6846\u8fd8\u5728\u6a21\u7cca\uff1a' + JSON.stringify(composer));
+      assert.ok(composer.px > 0, '\u8f93\u5165\u6846\u6ca1\u6a21\u7cca\uff1a' + JSON.stringify(composer));
     });
 
     await step('Jacky Bot \u7684\u56de\u7b54\u6c14\u6ce1\u548c\u8f93\u5165\u6846\u6a21\u7cca\u4e00\u6837', async () => {
