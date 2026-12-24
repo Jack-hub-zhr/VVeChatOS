@@ -107,6 +107,24 @@
       ok: '确定',
       avatar_picker_title: '选择头像',
       nav_moment: '日常',
+      nav_webhub: 'WebHub',
+      webhub_sub: '让每一份有趣的想法都能被看到',
+      webhub_add: '发布',
+      webhub_info: '说明',
+      webhub_publish_title: '发布到 WebHub',
+      webhub_url: '网址',
+      webhub_desc: '一句说明',
+      webhub_desc_ph: '这个网站是做什么的？',
+      webhub_cover: '封面图',
+      webhub_pick: '选一张图',
+      webhub_submit: '发布',
+      webhub_published: '已发布',
+      webhub_need_url: '网址要写成 https:// 开头',
+      webhub_need_desc: '写一句说明吧',
+      webhub_need_cover: '选一张封面图吧',
+      webhub_failed: '发布失败',
+      webhub_empty: '还没有人分享网站',
+      webhub_official: 'VVeChat官方',
       moment_title: '日常',
       moment_compose: '发一条日常…',
       moment_compose_title: '发一条日常',
@@ -440,7 +458,7 @@
       someone: '有人',
       is_typing: '正在输入…',
       thinking_process: '思考过程',
-      need_key_suffix: '（需密钥）',
+      need_key_suffix: '（暂不可用）',
       ai_yesterday: '昨天',
       ai_this_week: '本周',
       ai_this_month: '本月',
@@ -450,27 +468,13 @@
       ai_delete_chat: '删除对话',
       ai_load_chat_failed: '加载对话失败',
       ai_new_chat_failed: '新建对话失败',
-      no_key_suffix: '（未配置密钥）',
+      no_key_suffix: '（暂不可用）',
       models_available: '{0} 个模型可用',
       no_qwen_source: '没有可用的模型源',
       ai_free_ready: '免密钥源可用（走你自己的网络）',
       ai_free_hint: '不用注册、不用花钱 —— 直接发消息，答案走你自己的网络。',
-      ai_setup_key: '接入免费模型密钥',
-      ai_setup_ask_admin: '不用密钥也能聊（想更强？找管理员）',
-      ai_setup_hint: '粘贴一个免费中转的密钥，立即生效',
-      ai_setup_admin_only: '只有管理员可以配置',
       relay_unavailable: '中转暂不可用',
-      configured: '已配置',
-      paste_key_ph: '粘贴 API Key（留空＝不启用）',
-      no_key_needed: '无需密钥',
-      paste_key_opt_ph: '可选：粘贴 API Key（留空＝不启用）',
-      ai_setup_intro: '公共端点经常限流，接一个免费密钥最稳。下面任选一家免费注册后把密钥贴进来（留空＝不启用该家）：',
-      tavily_opt: 'Tavily 搜索（可选）',
-      tavily_note: '不填也能搜索，只是结果质量差一些',
-      paste_tavily_ph: '粘贴 Tavily API Key（留空＝不启用）',
       save: '保存',
-      need_one_key: '请至少填写一个密钥',
-      saved_rechecking: '已保存，正在重新检查中转源…',
       stop_generating: '停止生成',
       searching_web: '正在联网搜索…',
       thinking_now: '正在思考…',
@@ -593,6 +597,24 @@
       ok: 'OK',
       avatar_picker_title: 'Choose an avatar',
       nav_moment: 'Moments',
+      nav_webhub: 'WebHub',
+      webhub_sub: 'Let every interesting idea be seen',
+      webhub_add: 'Post',
+      webhub_info: 'What is this',
+      webhub_publish_title: 'Post to WebHub',
+      webhub_url: 'URL',
+      webhub_desc: 'A short note',
+      webhub_desc_ph: 'What is this site about?',
+      webhub_cover: 'Cover image',
+      webhub_pick: 'Pick an image',
+      webhub_submit: 'Post',
+      webhub_published: 'Posted',
+      webhub_need_url: 'The URL needs to start with https://',
+      webhub_need_desc: 'Add a short note',
+      webhub_need_cover: 'Pick a cover image',
+      webhub_failed: 'Could not post',
+      webhub_empty: 'Nobody has shared a site yet',
+      webhub_official: 'VVeChat Official',
       moment_title: 'Moments',
       moment_compose: 'Post a moment…',
       moment_compose_title: 'New moment',
@@ -924,7 +946,7 @@
       someone: 'Someone',
       is_typing: 'is typing…',
       thinking_process: 'Reasoning',
-      need_key_suffix: ' (key required)',
+      need_key_suffix: ' (unavailable)',
       ai_yesterday: 'Yesterday',
       ai_this_week: 'This week',
       ai_this_month: 'This month',
@@ -934,27 +956,13 @@
       ai_delete_chat: 'Delete chat',
       ai_load_chat_failed: 'Failed to load the chat',
       ai_new_chat_failed: 'Failed to create the chat',
-      no_key_suffix: ' (no key configured)',
+      no_key_suffix: ' (unavailable)',
       models_available: '{0} models available',
       no_qwen_source: 'No model source available',
       ai_free_ready: 'Free source ready (over your own network)',
       ai_free_hint: 'No sign-up, no cost — just type; the answer travels over your own network.',
-      ai_setup_key: 'Add a free model key',
-      ai_setup_ask_admin: 'Works without a key (ask the admin for more)',
-      ai_setup_hint: 'Paste a free relay key — it takes effect immediately',
-      ai_setup_admin_only: 'Only the admin can configure this',
       relay_unavailable: 'The relay is temporarily unavailable',
-      configured: 'configured',
-      paste_key_ph: 'Paste an API key (leave blank to skip)',
-      no_key_needed: 'No key needed',
-      paste_key_opt_ph: 'Optional: paste an API key (leave blank to skip)',
-      ai_setup_intro: 'The public endpoints get rate-limited a lot — one free key is the most reliable option. Sign up for any provider below and paste the key (leave blank to skip it):',
-      tavily_opt: 'Tavily search (optional)',
-      tavily_note: 'Optional — search still works without it, just with weaker results',
-      paste_tavily_ph: 'Paste a Tavily API key (leave blank to skip)',
       save: 'Save',
-      need_one_key: 'Enter at least one key',
-      saved_rechecking: 'Saved — re-checking the relay sources…',
       stop_generating: 'Stop generating',
       searching_web: 'Searching the web…',
       thinking_now: 'Thinking…',
@@ -1005,6 +1013,8 @@
     // who the next message is about to call out.
     groupMembers: {}, mentionTarget: null,
   };
+  // WebHub 的条目（切语言时要重画，所以状态放在上面，跟其它视图一个层级）
+  const WEBHUB = { items: [] };
 
   // ---------- i18n helpers ----------
   function t(key, ...args) {
@@ -1050,6 +1060,7 @@
     renderApGrid();
     renderGuide();
     renderMoments();
+    renderWebHub();
     // 搜索结果里的按钮是 innerHTML 拼的，切语言时重跑一次搜索。
     const pin = $('#plus-search-input');
     if (pin && pin.value.trim() && $('#modal-plus') && !$('#modal-plus').classList.contains('hidden')) {
@@ -1296,7 +1307,18 @@
     "不能注销系统账号": "System accounts cannot be deleted",
     "缺少 ip": "Missing IP address",
     "消息不能为空": "Message cannot be empty",
-    "没有可用的模型源，请在设置里接入一个免费密钥": "No model source available — add a free API key in Settings",
+    "网址要写成 https:// 开头": "The URL needs to start with https://",
+    "网址太长了": "The URL is too long",
+    "写一句说明吧": "Add a short note",
+    "图片太大（>2MB）": "The image is too large (over 2MB)",
+    "图片不存在": "The image does not exist",
+    "这条不存在": "That item does not exist",
+    "只能删自己发的": "You can only delete your own posts",
+    "通报内容不能为空": "The announcement cannot be empty",
+    "通报不超过 1000 字": "The announcement must be 1000 characters or fewer",
+    "通报 id 不对": "Invalid announcement id",
+    "通报不存在": "The announcement does not exist",
+    "没有可用的模型源，稍后再试一次": "No model source available — try again in a bit",
     "内网地址不封禁": "Private/internal addresses cannot be blocked",
     "对话不存在": "Conversation does not exist",
     "标题不能为空": "Title cannot be empty",
@@ -4303,6 +4325,93 @@
     loadCover();
   }
   // ============================================================
+  // WebHub —— 大家分享的网站
+  // ------------------------------------------------------------
+  // 这一块不用三栏式布局：左边那栏列表收起来，
+  // 侧边栏（rail）+ 主显示区。卡片是 1:1 的大圆角方块，一行四个。
+  // 官方那几条的头像位直接写「VVeChat官方」，不画头像。
+  // ============================================================
+  let _webhubCover = '';
+
+  async function loadWebHub() {
+    try {
+      const r = await api('/webhub');
+      WEBHUB.items = r.items || [];
+      renderWebHub();
+    } catch (e) {
+      console.error('[VVeChat] webhub failed:', e && e.message);
+    }
+  }
+
+  function webHubAuthor(item) {
+    // 官方条目（Jack 发的）头像位换成文字，不画头像。
+    if (item.official || (item.user && item.user.username === 'Jack')) {
+      return '<span class="webhub-official">' + escapeHtml(t('webhub_official')) + '</span>';
+    }
+    const u = item.user || {};
+    return '<span class="webhub-author"><span class="avatar sm">' + avatarInner(u, 22) +
+      '</span>' + escapeHtml(u.username || '') + '</span>';
+  }
+
+  function renderWebHub() {
+    const grid = $('#webhub-grid');
+    if (!grid) return;
+    if (!WEBHUB.items.length) {
+      grid.innerHTML = '<div class="webhub-empty">' + escapeHtml(t('webhub_empty')) + '</div>';
+      return;
+    }
+    grid.innerHTML = WEBHUB.items.map((it) => {
+      const cover = it.cover
+        ? '<img class="webhub-cover" src="' + escapeHtml(it.cover) + '" alt="" loading="lazy" />'
+        : '';
+      return '<a class="webhub-card" href="' + escapeHtml(it.url) + '" target="_blank" rel="noopener noreferrer">' +
+        cover + webHubAuthor(it) +
+        '<div class="webhub-card-body">' +
+        '<div class="webhub-card-title">' + escapeHtml(it.title || it.url) + '</div>' +
+        '<div class="webhub-card-desc">' + escapeHtml(it.desc || '') + '</div>' +
+        '</div></a>';
+    }).join('');
+  }
+
+  function openWebHub() {
+    const v = $('#webhub-view');
+    if (!v) return;
+    v.classList.remove('hidden');
+    $('#chat-window')?.classList.add('hidden');
+    $('#chat-empty')?.classList.add('hidden');
+    loadWebHub();
+  }
+
+  function closeWebHub() {
+    const v = $('#webhub-view');
+    if (!v || v.classList.contains('hidden')) return;
+    v.classList.add('hidden');
+    // 把聊天区还回来。
+    if (state.currentChat) {
+      $('#chat-window')?.classList.remove('hidden');
+      $('#chat-empty')?.classList.add('hidden');
+    } else {
+      $('#chat-window')?.classList.add('hidden');
+      $('#chat-empty')?.classList.remove('hidden');
+    }
+  }
+
+  function openWebHubPublish() {
+    const url = $('#webhub-url');
+    const desc = $('#webhub-desc');
+    if (url) url.value = '';
+    if (desc) desc.value = '';
+    _webhubCover = '';
+    const prev = $('#webhub-preview');
+    if (prev) prev.classList.add('hidden');
+    const file = $('#webhub-file');
+    if (file) file.value = '';
+    const msg = $('#webhub-msg');
+    if (msg) msg.textContent = '';
+    openModal('modal-webhub');
+  }
+
+  // ============================================================
   // 各页面第一次打开时的说明清单
   // ------------------------------------------------------------
   // 聊天 / AI / 日常 / 发现 / 设置 —— 每个页面第一次打开都弹一次，
@@ -4315,7 +4424,8 @@
     ai: 'vve:guide-ai',
     moment: 'vve:moment-guide-done',
     discover: 'vve:guide-discover',
-    more: 'vve:guide-more'
+    more: 'vve:guide-more',
+    webhub: 'vve:guide-webhub'
   };
   // 图标全是 24×24 的线稿，取的是界面里按钮本来的那套画法。
   const GUIDE_ICONS = {
@@ -4494,6 +4604,22 @@
         en: { t: 'The guides', b: 'Want to hear the tour again? Reset it here.',
           li: ['"Replay the page guides" forgets what you have seen', 'One guide each for Chat, AI, Moments, Discover and Settings', 'Finish a guide and it stops interrupting'] }
       }
+    ],
+    webhub: [
+      {
+        i: 'compass',
+        zh: { t: 'WebHub：把好网站摆出来', b: '这里收集大家觉得有意思的网站 —— 一行四个方卡片，点一下就打开。',
+          li: ['卡片是方的：封面图打底，下面写着名字和一句说明', '左上角那个圆头像是谁发布的', '官方发的那几条，头像位写的是「VVeChat官方」'] },
+        en: { t: 'WebHub: the good sites, in one place', b: 'Sites people thought were worth sharing — four cards to a row, tap one to open it.',
+          li: ['Each card is square: the cover on top, the name and one line of text below', 'The round avatar says who posted it', 'The ones from the team show "VVeChat Official" instead of an avatar'] }
+      },
+      {
+        i: 'userplus',
+        zh: { t: '发一条自己的', b: '点右上角的加号：填网址、写一句说明、选一张图，就发出去了。',
+          li: ['网址要写完整的，https:// 开头', '说明一句话就行 —— 说清楚这个网站是做什么的', '封面图会自动压成正方形', '选错图了？点预览角上的「×」重来'] },
+        en: { t: 'Post one of your own', b: 'Tap the plus at the top right: the URL, a short note and a picture.',
+          li: ['The URL needs the full https:// address', 'One line is enough — say what the site does', 'The cover is cropped square', 'Wrong picture? Tap the little × and pick again'] }
+      }
     ]
   };
   let _guidePage = 'chats';
@@ -4506,6 +4632,7 @@
     { page: 'moment', zh: '日常', en: 'Moments' },
     { page: 'discover', zh: '发现', en: 'Discover' },
     { page: 'more', zh: '设置', en: 'Settings' },
+    { page: 'webhub', zh: 'WebHub', en: 'WebHub' },
   ];
   function guideSeen(page) {
     try { return localStorage.getItem(GUIDE_KEYS[page]) === '1'; } catch (_) { return false; }
@@ -6082,13 +6209,6 @@
     if (!m) return '';
     return lang === 'en' ? (m.providerLabelEn || m.providerLabel || '') : (m.providerLabel || '');
   }
-  // Same for a provider row in the setup dialog (label + note).
-  function aiProviderText(p, field) {
-    if (!p) return '';
-    if (lang === 'en') return (p[field + 'En'] || p[field] || '');
-    return (p[field] || '');
-  }
-
   // Fill the model dropdown. There is exactly ONE entry — Jacky Bot.
   // The Qwen 型号全部下沉到服务端：用户看到的是「谁在答」，
   // 不是「底下用的哪个引擎」。真正能调的是思考档位。
@@ -6181,15 +6301,9 @@
     const list = lang === 'en' ? AI_GREETINGS_EN : AI_GREETINGS_ZH;
     return list[Math.floor(Math.random() * list.length)];
   }
-  // 欢迎区里那个「接入免费模型密钥」的按钮。
-  // 欢迎区会被重建好几次（首次渲染、换对话），所以按钮要跟着一起重建；
-  // 点击用事件委托挂在常驻的 #ai-view 上 —— 见 ensureAiPanelBound。
-  function aiSetupBtnHtml() {
-    return '<button type="button" class="ai-setup-btn" id="ai-setup-btn">' + escapeHtml(t('ai_setup_key')) + '</button>';
-  }
   function aiWelcomeHtml() {
     return '<div class="ai-welcome"><p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p>' +
-      '<p class="ai-welcome-hint">' + escapeHtml(t('ai_free_hint')) + '</p>' + aiSetupBtnHtml() + '</div>';
+      '<p class="ai-welcome-hint">' + escapeHtml(t('ai_free_hint')) + '</p></div>';
   }
   // 手机版的顶栏显示当前对话的名字(照 P1),桌面版还是「Qwen」。
   function aiUpdateHeadTitle() {
@@ -6307,7 +6421,8 @@
       if (!msgs.length) {
         const w = document.createElement('div');
         w.className = 'ai-welcome';
-        w.innerHTML = '<p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p>' + aiSetupBtnHtml();
+        w.innerHTML = '<p class="ai-welcome-title">' + escapeHtml(aiGreeting()) + '</p>' +
+          '<p class="ai-welcome-hint">' + escapeHtml(t('ai_free_hint')) + '</p>';
         if (log) { const old = log.querySelector('.ai-welcome'); if (old) old.remove(); log.appendChild(w); }
       }
       if (log) aiAutoScroll(true);
@@ -6430,114 +6545,10 @@
         aiSetStatus(t('no_qwen_source'), 'warn');
       }
 
-      // The setup button appears when a key would unlock more models.
-      // Only the admin can actually save one, so for everyone else the
-      // button becomes a "ask the admin" hint instead of a dead end.
-      const setup = $('#ai-setup-btn');
-      if (setup) {
-        const admin = isJack();
-        const missing = models.some((m) => !m.ready);
-        // 管理员一直能看见这个入口 —— 源随时要增删、密钥随时要换，
-        // 不能因为「都配满了」就找不着地方改。
-        setup.classList.toggle('hidden', !missing && !admin);
-        setup.textContent = admin ? t('ai_setup_key') : t('ai_setup_ask_admin');
-        setup.disabled = !admin;
-        setup.title = admin ? t('ai_setup_hint') : t('ai_setup_admin_only');
-      }
       state.aiReady = readyCount > 0;
     } catch (e) {
       aiSetStatus(t('relay_unavailable'), 'warn');
     }
-  }
-
-  // Admin-only: paste a relay key in the UI. Stored server-side, so it takes
-  // effect immediately with no redeploy.
-  function aiOpenSetup() {
-    if (!isJack()) { toast(t('ai_setup_admin_only')); return; }
-    const providers = state.aiProviders || [];
-    const rows = providers.map((p) => {
-      // 有环境变量的源也允许贴密钥（可选）—— 贴了能绕开公共档的限流。
-      const canKey = p.needKey || !!(p.env && p.env.length);
-      const envHint = (p.env && p.env.length)
-        ? '<span class="ai-provider-env">' + escapeHtml((lang === 'en' ? 'Env: ' : '环境变量：') + p.env.join(' / ') + (lang === 'en' ? ' — survives a redeploy' : ' —— 重新部署不会丢')) + '</span>'
-        : '';
-      return `
-      <label class="ai-provider">
-        <span class="ai-provider-name">${escapeHtml(aiProviderText(p, 'label'))}${p.hasKey ? ' · ' + t('configured') : ''}</span>
-        <span class="ai-provider-note">${escapeHtml(aiProviderText(p, 'note'))}</span>
-        <input type="text" id="ai-key-${escapeHtml(p.id)}" placeholder="${p.needKey ? t('paste_key_ph') : (canKey ? t('paste_key_opt_ph') : t('no_key_needed'))}" autocomplete="off" ${canKey ? '' : 'disabled'} />
-        ${envHint}
-        ${p.extraField === 'account_id' ? '<input type="text" id="ai-extra-' + escapeHtml(p.id) + '" class="ai-extra-input" placeholder="' + escapeHtml(lang === 'en' ? 'Cloudflare Account ID' : 'Cloudflare 账号 ID') + '" value="' + escapeHtml(p.extraValue || '') + '" autocomplete="off" />' : ''}
-      </label>`;
-    }).join('');
-    const dlg = document.createElement('div');
-    dlg.className = 'modal';
-    dlg.id = 'modal-ai-setup';
-    dlg.innerHTML = `
-      <div class="modal-mask"></div>
-      <div class="modal-card modal-card-sm" style="aspect-ratio:auto; width:min(92vw, 460px);">
-        <div class="modal-head">
-          <h3>${t('ai_setup_key')}</h3>
-          <button class="icon-btn icon-btn-sm modal-close" data-close="modal-ai-setup">×</button>
-        </div>
-        <div class="modal-body">
-          <p style="margin:0 0 12px;font-size:13px;color:var(--muted);line-height:1.6;">
-            ${t('ai_setup_intro')}
-          </p>
-          <div class="ai-provider-list">
-            ${rows}
-            <label class="ai-provider">
-              <span class="ai-provider-name">${t('tavily_opt')}</span>
-              <span class="ai-provider-note">${t('tavily_note')}</span>
-              <input type="text" id="ai-key-tavily" placeholder="${t('paste_tavily_ph')}" autocomplete="off" />
-            </label>
-          </div>
-          <div class="modal-msg" id="ai-setup-msg"></div>
-          <div class="modal-actions">
-            <button type="button" class="btn btn-ghost" data-close="modal-ai-setup">${t('cancel')}</button>
-            <button type="button" class="btn btn-primary" id="ai-setup-save">${t('save')}</button>
-          </div>
-        </div>
-      </div>`;
-    document.body.appendChild(dlg);
-    const close = () => dlg.remove();
-    dlg.querySelectorAll('[data-close="modal-ai-setup"]').forEach(b => b.addEventListener('click', close));
-    dlg.querySelector('.modal-mask').addEventListener('click', close);
-    dlg.querySelector('#ai-setup-save').addEventListener('click', async () => {
-      const msg = dlg.querySelector('#ai-setup-msg');
-      msg.textContent = '';
-      let saved = 0;
-      const ids = providers.map((p) => p.id).concat(['tavily']);
-      for (const src of ids) {
-        const input = dlg.querySelector('#ai-key-' + src);
-        const val = input ? input.value.trim() : '';
-        if (val) {
-          try {
-            await api('/ai/config', { method: 'POST', body: { source: src, key: val } });
-            saved++;
-          } catch (e) {
-            msg.textContent = e.message;
-            return;
-          }
-        }
-        // Cloudflare 还要 Account ID —— 跟密钥分开存。
-        const extra = dlg.querySelector('#ai-extra-' + src);
-        const extraVal = extra ? extra.value.trim() : '';
-        if (extraVal) {
-          try {
-            await api('/ai/config', { method: 'POST', body: { source: src + ':account_id', key: extraVal } });
-            saved++;
-          } catch (e) {
-            msg.textContent = e.message;
-            return;
-          }
-        }
-      }
-      if (!saved) { msg.textContent = t('need_one_key'); return; }
-      toast(t('saved_rechecking'));
-      close();
-      aiCheckStatus();
-    });
   }
 
   async function aiSend(text) {
@@ -6958,6 +6969,7 @@
         ? (lang === 'en' ? 'Assistant' : '助手')
         : mode === 'discover' ? t('nav_discover')
         : mode === 'moment' ? t('nav_moment')
+        : mode === 'webhub' ? t('nav_webhub')
         : (mode === 'more' ? t('nav_personal') : t('nav_chats'));
     }
   }
@@ -7019,16 +7031,6 @@
     // NOTE: the 深度思考 / 搜索 controls were removed from the toolbar, so
     // their listeners went with them. The model always reasons (the server
     // side decides), and the panel shows the trace when one arrives.
-
-    // 密钥配置按钮：欢迎区每次换对话都会重建，元素换了就没法直接绑 ——
-    // 所以事件挂在一直存在的 ai-view 上，靠委托。重建多少次都还能点。
-    const aiView = $('#ai-view');
-    if (aiView && !aiView.__setupBound) {
-      aiView.__setupBound = true;
-      aiView.addEventListener('click', (e) => {
-        if (e.target.closest('#ai-setup-btn')) aiOpenSetup();
-      });
-    }
 
     // The send button doubles as the STOP button while the model works.
     // It is a submit button, so the click has to be intercepted in the
@@ -7598,9 +7600,10 @@
       closeListPane();
       // AI 面板和朋友圈互斥:切到其中一个,另一个必须让位。
       // (closeAiView 会把「选择一个会话」显示回来,压在朋友圈上面。)
-      if (target === 'ai') { closeMoments(); openAiView(); }
-      else if (target === 'moment') { closeAiView(); openMoments(); }
-      else { closeMoments(); closeAiView(); }
+      if (target === 'ai') { closeMoments(); closeWebHub(); openAiView(); }
+      else if (target === 'moment') { closeAiView(); closeWebHub(); openMoments(); }
+      else if (target === 'webhub') { closeMoments(); closeAiView(); openWebHub(); }
+      else { closeMoments(); closeAiView(); closeWebHub(); }
       // 每个页面第一次打开都讲一遍自己（看完一次就记住，以后不再打扰）。
       maybeShowGuide(target);
     }));
@@ -7628,6 +7631,45 @@
         replayGuide(cur && cur.dataset.pane ? cur.dataset.pane : 'chats');
       });
     }
+
+    // WebHub：发布面板（网址 + 说明 + 一张封面图）
+    bindOnce($('#webhub-add'), 'click', openWebHubPublish);
+    bindOnce($('#webhub-info'), 'click', () => replayGuide('webhub'));
+    bindOnce($('#webhub-pick'), 'click', () => $('#webhub-file')?.click());
+    const whFile = $('#webhub-file');
+    if (whFile) bindOnce(whFile, 'change', () => {
+      const f = whFile.files && whFile.files[0];
+      if (!f) return;
+      // 封面要 1:1 —— 复用头像那套「裁正方形」的逻辑，只是尺寸大一点。
+      shrinkToAvatar(f, (dataUrl) => {
+        _webhubCover = dataUrl;
+        const img = $('#webhub-preview-img');
+        if (img) img.src = dataUrl;
+        $('#webhub-preview')?.classList.remove('hidden');
+      }, 480);
+    });
+    bindOnce($('#webhub-preview-x'), 'click', () => {
+      _webhubCover = '';
+      $('#webhub-preview')?.classList.add('hidden');
+      if (whFile) whFile.value = '';
+    });
+    bindOnce($('#webhub-submit'), 'click', async () => {
+      const url = ($('#webhub-url')?.value || '').trim();
+      const desc = ($('#webhub-desc')?.value || '').trim();
+      const msg = $('#webhub-msg');
+      const say = (x) => { if (msg) msg.textContent = x; };
+      if (!/^https?:\/\//i.test(url)) { say(t('webhub_need_url')); return; }
+      if (!desc) { say(t('webhub_need_desc')); return; }
+      if (!_webhubCover) { say(t('webhub_need_cover')); return; }
+      try {
+        await api('/webhub', { method: 'POST', body: { url, desc, cover: _webhubCover } });
+        closeModal('modal-webhub');
+        toast(t('webhub_published'));
+        await loadWebHub();
+      } catch (e) {
+        say(e.message || t('webhub_failed'));
+      }
+    });
 
     // 设置页里「重看一遍各页说明」：清掉看过的记录，重新弹说明。
     const prefGuide = $('#pref-guide-row');

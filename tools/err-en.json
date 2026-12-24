@@ -84,6 +84,17 @@
  "密码太弱:至少 8 位,别用 123456 / password 这类": "Password too weak — at least 8 characters, and not 123456 / password",
  "用户名和密码都已被注册(请至少修改一项)": "That username + password is already registered — change one of them",
  "用户名或密码错误": "Wrong username or password",
- "没有可用的模型源，请在设置里接入一个免费密钥": "No model source available — add a free API key in Settings",
- "内网地址不封禁": "Private/internal addresses cannot be blocked"
+ "内网地址不封禁": "Private/internal addresses cannot be blocked",
+ "网址要写成 https:// 开头": "The URL needs to start with https://",
+ "网址太长了": "The URL is too long",
+ "写一句说明吧": "Add a short note",
+ "图片太大（>2MB）": "The image is too large (over 2MB)",
+ "图片不存在": "The image does not exist",
+ "这条不存在": "That item does not exist",
+ "只能删自己发的": "You can only delete your own posts",
+ "通报内容不能为空": "The announcement cannot be empty",
+ "通报不超过 1000 字": "The announcement must be 1000 characters or fewer",
+ "通报 id 不对": "Invalid announcement id",
+ "通报不存在": "The announcement does not exist",
+ "没有可用的模型源，稍后再试一次": "No model source available — try again in a bit"
 }

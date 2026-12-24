@@ -2214,11 +2214,9 @@ body.dark #modal-guide .guide-card { background: rgba(24, 30, 40, 0.94); }
   padding: 14px 10px;
   margin: 10px 0 10px 10px;
   border-radius: 22px;
-  background: var(--hig-panel-fill);
-  border: 1px solid var(--hig-panel-edge);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), var(--hig-panel-shadow);
-  backdrop-filter: blur(var(--hig-blur-float)) saturate(var(--hig-sat-float));
-  -webkit-backdrop-filter: blur(var(--hig-blur-float)) saturate(var(--hig-sat-float));
+  background: var(--md-s0);
+  border: 1px solid var(--md-outline-2);
+  box-shadow: var(--md-e1);
   overflow-y: auto;
 }
 .notice-rail-title {
@@ -2256,7 +2254,7 @@ body.dark .notice-rail-item:hover { background: rgba(255, 255, 255, 0.07); }
   padding: 0 4px;
   display: none;
   align-items: center; justify-content: center;
-  box-shadow: 0 0 0 2px var(--hig-panel-fill);
+  box-shadow: 0 0 0 2px var(--md-s0);
 }
 .notice-rail-count.on { display: inline-flex; }
 
@@ -2268,11 +2266,9 @@ body.dark .notice-rail-item:hover { background: rgba(255, 255, 255, 0.07); }
   margin: 10px 0 10px 8px;
   padding: 4px;
   border-radius: 22px;
-  background: var(--hig-panel-fill);
-  border: 1px solid var(--hig-panel-edge);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), var(--hig-panel-shadow);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  background: var(--md-s0);
+  border: 1px solid var(--md-outline-2);
+  box-shadow: var(--md-e1);
   overflow: hidden;
 }
 .notice-list-head {
@@ -2324,7 +2320,7 @@ body.dark .notice-item:hover { background: rgba(255, 255, 255, 0.06); }
   display: flex; flex-direction: column;
   margin: 10px 10px 10px 6px;
   border-radius: 22px;
-  border: 1px solid var(--hig-panel-edge);
+  border: 1px solid var(--md-outline-2);
   background:
     radial-gradient(700px 500px at 90% 10%, rgba(59, 130, 246, 0.05), transparent 60%),
     radial-gradient(500px 400px at 10% 90%, rgba(14, 165, 233, 0.05), transparent 60%),
@@ -4329,21 +4325,6 @@ body.dark .ai-welcome-title { color: var(--ink); }
   line-height: 1.6;
   color: var(--ink-2);
 }
-.ai-setup-btn {
-  margin-top: 16px;
-  height: 36px;
-  padding: 0 18px;
-  border-radius: 999px;
-  border: 1px solid var(--glass-border-soft);
-  background: var(--glass-bg-soft);
-  color: var(--ink-2);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.ai-setup-btn:hover { background: var(--glass-bg-strong); color: var(--ink); }
-
 .ai-row { display: flex; flex-direction: column; }
 .ai-bubble {
   max-width: 88%;
@@ -4665,37 +4646,6 @@ body.dark .ai-send { color: #0d1a12; }
   cursor: pointer;
 }
 .emoji-pick-clear:hover { color: var(--ink); background: var(--glass-bg-soft); }
-
-/* ============================================================
-   Qwen setup dialog (admin pastes a relay key)
-   ============================================================ */
-.ai-provider-list { display: flex; flex-direction: column; gap: 12px; }
-.ai-provider {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 11px 13px;
-  border-radius: var(--r-row);
-  background: var(--glass-bg-soft);
-  border: 1px solid var(--glass-border-soft);
-}
-.ai-provider-name { font-size: 13px; font-weight: 700; color: var(--ink); }
-.ai-provider-note { font-size: 11px; color: var(--muted); line-height: 1.5; }
-.ai-provider-env { font-size: 11px; color: var(--muted-2); line-height: 1.5; opacity: .85; }
-.ai-provider input {
-  margin-top: 5px;
-  width: 100%;
-  height: 34px;
-  padding: 0 11px;
-  border-radius: 10px;
-  border: 1px solid var(--glass-border-soft);
-  background: var(--glass-bg);
-  color: var(--ink);
-  font-family: inherit;
-  font-size: 13px;
-  outline: none;
-}
-.ai-provider input:focus { border-color: var(--accent); }
 
 /* Scrim behind the open mobile menu — dims the page so the sheet reads as
    a separate layer instead of floating over the chat. */
@@ -6117,4 +6067,162 @@ body.dark .file-card { background: rgba(255, 255, 255, 0.08); }
   display: inline-block; margin-bottom: 6px; padding: 2px 9px;
   border-radius: 999px; font-size: 11px; font-weight: 700;
   color: var(--accent); background: rgba(76, 111, 255, .12);
+}
+
+/* ============================================================
+   WEBHUB — 大家分享的网站
+   ------------------------------------------------------------
+   这一块不用三栏式布局：左边那栏列表直接收起来，
+   侧边栏（rail）+ 主显示区 —— 卡片是正方形（1:1）的大圆角，一行四个。
+   ============================================================ */
+
+/* 不用三栏：列表那栏让位，WebHub 占满主显示区 */
+.app-body:has(#webhub-view:not(.hidden)) .list-pane { display: none; }
+.right-pane:has(#webhub-view:not(.hidden)) { display: flex !important; }
+
+.webhub-view {
+  position: absolute; inset: 0; z-index: 6;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  border-radius: inherit;
+  background: transparent;
+}
+.webhub-top {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--md-outline-2);
+}
+.webhub-head { flex: 1; min-width: 0; }
+.webhub-title { font-size: 20px; font-weight: 700; color: var(--ink); }
+.webhub-sub { margin-top: 3px; font-size: 12.5px; color: var(--muted); }
+.webhub-info, .webhub-add { flex-shrink: 0; }
+.webhub-add {
+  width: 36px; height: 36px;
+  border-radius: 999px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border: none;
+}
+.webhub-add:hover { background: var(--md-primary); }
+
+.webhub-grid {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 18px 20px 24px;
+}
+@media (max-width: 1200px) { .webhub-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 820px) {
+  .webhub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 14px 20px; }
+  .webhub-top { padding: 12px 14px 10px; }
+  .webhub-title { font-size: 18px; }
+}
+@media (max-width: 420px) { .webhub-grid { grid-template-columns: 1fr; } }
+
+/* 卡片：1:1 大圆角 */
+.webhub-card {
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--md-s2);
+  border: 1px solid var(--md-outline-2);
+  box-shadow: var(--md-e1);
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform var(--md-dur-2) var(--md-ease), box-shadow var(--md-dur-2) var(--md-ease);
+}
+.webhub-card:hover { transform: translateY(-2px); box-shadow: var(--md-e3); }
+.webhub-card:active { transform: scale(.98); }
+.webhub-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.webhub-card-body {
+  position: absolute; inset: auto 0 0 0;
+  padding: 28px 12px 12px;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .74));
+  color: #fff;
+}
+.webhub-card-title {
+  font-size: 13px; font-weight: 700; line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.webhub-card-desc {
+  margin-top: 3px;
+  font-size: 11px; line-height: 1.45;
+  opacity: .88;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* 头像位：官方条目这一位直接显示文字「VVeChat官方」 */
+.webhub-author {
+  position: absolute; top: 10px; left: 10px;
+  display: flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 20px);
+  padding: 3px 10px 3px 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .92);
+  color: var(--ink);
+  font-size: 11px; font-weight: 600;
+  box-shadow: var(--md-e1);
+}
+.webhub-author .avatar { width: 22px; height: 22px; font-size: 12px; }
+body.dark .webhub-author { background: rgba(38, 44, 56, .94); color: var(--md-on); }
+.webhub-official {
+  position: absolute; top: 10px; left: 10px;
+  max-width: calc(100% - 20px);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  font-size: 11px; font-weight: 700;
+  white-space: nowrap;
+  box-shadow: var(--md-e1);
+}
+.webhub-empty {
+  grid-column: 1 / -1;
+  padding: 40px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* 发布弹窗 */
+#modal-webhub .modal-card-sm { aspect-ratio: auto; width: min(92vw, 440px); max-height: 88vh; }
+.webhub-form { display: flex; flex-direction: column; gap: 14px; }
+.webhub-form input,
+.webhub-form textarea {
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--md-outline);
+  background: var(--md-s1);
+  color: var(--ink);
+  font-family: inherit; font-size: 14px;
+  outline: none;
+  resize: vertical;
+}
+body.dark .webhub-form input,
+body.dark .webhub-form textarea { background: var(--md-s2); }
+.webhub-form input:focus,
+.webhub-form textarea:focus { border-color: var(--md-primary); }
+.webhub-pick {
+  align-self: flex-start;
+  height: 36px; padding: 0 16px;
+  border-radius: 999px;
+  border: 1px dashed var(--md-outline);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer;
+}
+.webhub-pick:hover { background: var(--md-state); }
+.webhub-preview { position: relative; width: 120px; height: 120px; margin-top: 8px; }
+.webhub-preview img { width: 100%; height: 100%; object-fit: cover; border-radius: 14px; display: block; }
+.webhub-preview-x {
+  position: absolute; top: -6px; right: -6px;
+  width: 24px; height: 24px; border-radius: 999px;
+  border: none; background: var(--ink); color: var(--md-s0);
+  font-size: 15px; line-height: 1; cursor: pointer;
 }

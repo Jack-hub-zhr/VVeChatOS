@@ -11,11 +11,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20261107by" />
-  <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
-  <link rel="stylesheet" href="glass.css?v=20261107az" />
-  <!-- Apple HIG 层：材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20261107by" />
+  <link rel="stylesheet" href="style.css?v=20261107bz" />
+  <!-- Material 层：Google / Material 3 设计语言 —— 实色 surface + elevation + M3 动效
+       （在 style.css 之后加载，同优先级下这里说了算；取代原来的玻璃层与 HIG 层） -->
+  <link rel="stylesheet" href="material.css?v=20261107bz" />
   <!-- Favicon：M 气泡标识。
        路径放根目录而不是 /assets/ —— Safari / 微信 / App WebView 会直接
        请求 /favicon.ico，放在 assets/ 下那个请求会 404，浏览器就沿用旧图标。
@@ -317,6 +316,15 @@
               </span>
               <span class="side-nav-label" data-i18n="nav_moment">日常</span>
             </button>
+            <button class="side-nav-item" data-pane="webhub" role="tab" title="WebHub" data-i18n-title="nav_webhub">
+              <span class="side-nav-ic">
+                <!-- 地球 —— WebHub：大家分享的网站 -->
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18"/>
+                </svg>
+              </span>
+              <span class="side-nav-label" data-i18n="nav_webhub">WebHub</span>
+            </button>
             <button class="side-nav-item" data-pane="more" role="tab" title="设置" data-i18n-title="nav_settings">
               <span class="side-nav-ic">
                 <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -573,6 +581,31 @@
             <div class="moment-body">
               <div id="moment-feed"></div>
             </div>
+          </div>
+
+          <!-- ============ WebHub ============
+               侧边栏（rail）+ 界面显示：这一块不用三栏式布局，
+               左边那栏列表直接收起来，WebHub 自己占满主显示区。 -->
+          <div class="webhub-view hidden" id="webhub-view">
+            <header class="webhub-top">
+              <div class="webhub-head">
+                <div class="webhub-title">WebHub</div>
+                <div class="webhub-sub" data-i18n="webhub_sub">让每一份有趣的想法都能被看到</div>
+              </div>
+              <button type="button" class="icon-btn icon-btn-sm webhub-info" id="webhub-info"
+                title="说明" data-i18n-title="webhub_info" data-i18n-aria="webhub_info">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16.5"/><line x1="12" y1="7.5" x2="12" y2="7.6"/>
+                </svg>
+              </button>
+              <button type="button" class="icon-btn icon-btn-sm webhub-add" id="webhub-add"
+                title="发布" data-i18n-title="webhub_add" data-i18n-aria="webhub_add">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+              </button>
+            </header>
+            <div class="webhub-grid" id="webhub-grid"></div>
           </div>
 
           <!-- ============ Qwen occupies the SAME big panel as the chat ============ -->
@@ -895,6 +928,41 @@
     </div>
   </div>
 
+  <!-- MODAL: WebHub — 发布一条（网址 + 一句说明 + 一张封面图） -->
+  <div class="modal hidden" id="modal-webhub" role="dialog">
+    <div class="modal-mask"></div>
+    <div class="modal-card modal-card-sm">
+      <div class="modal-head">
+        <h3 data-i18n="webhub_publish_title">发布到 WebHub</h3>
+        <button class="icon-btn icon-btn-sm modal-close" data-close="modal-webhub">×</button>
+      </div>
+      <div class="modal-body webhub-form">
+        <label class="field">
+          <span class="field-label" data-i18n="webhub_url">网址</span>
+          <input id="webhub-url" type="url" inputmode="url" placeholder="https://" autocomplete="off" />
+        </label>
+        <label class="field">
+          <span class="field-label" data-i18n="webhub_desc">一句说明</span>
+          <textarea id="webhub-desc" rows="3" maxlength="200" data-i18n-ph="webhub_desc_ph" placeholder="这个网站是做什么的？"></textarea>
+        </label>
+        <div class="field">
+          <span class="field-label" data-i18n="webhub_cover">封面图</span>
+          <input id="webhub-file" type="file" accept="image/*" class="hidden" />
+          <button type="button" class="webhub-pick" id="webhub-pick" data-i18n="webhub_pick">选一张图</button>
+          <div class="webhub-preview hidden" id="webhub-preview">
+            <img id="webhub-preview-img" alt="" />
+            <button type="button" class="webhub-preview-x" id="webhub-preview-x" aria-label="remove">×</button>
+          </div>
+        </div>
+        <div class="modal-msg" id="webhub-msg"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="modal-webhub" data-i18n="cancel">取消</button>
+          <button type="button" class="btn btn-primary" id="webhub-submit" data-i18n="webhub_submit">发布</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: add friend -->
   <div class="modal hidden" id="modal-add-friend" role="dialog">
     <div class="modal-mask"></div>
@@ -1125,6 +1193,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20261107by"></script>
+  <script src="app.js?v=20261107bz"></script>
 </body>
 </html>

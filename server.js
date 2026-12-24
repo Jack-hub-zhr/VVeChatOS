@@ -105,13 +105,6 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 
-  -- Runtime configuration for the AI relay (so the admin can plug in a key
-  -- from the UI instead of editing Render's environment variables).
-  CREATE TABLE IF NOT EXISTS ai_config (
-    key TEXT PRIMARY KEY,
-    value TEXT
-  );
-
   -- AI conversations. The panel keeps a list of chats on the left, the way
   -- a chat app should, and each chat owns its own message history.
   CREATE TABLE IF NOT EXISTS ai_chats (
@@ -189,6 +182,19 @@ db.exec(`
     emoji      TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     PRIMARY KEY (message_id, user_id, emoji)
+  );
+
+  -- WebHub：大家分享的网站。一行一条，图片存在 uploads 目录，
+  -- 官方那三条是代码里的种子 —— 每次启动都重建，所以部署不会把它们弄丢。
+  CREATE TABLE IF NOT EXISTS webhub_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    desc TEXT NOT NULL DEFAULT '',
+    cover TEXT NOT NULL DEFAULT '',
+    official INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
   );
 
   -- 全体通报：管理员写一条，所有人的铃铛里都能看到。
@@ -440,6 +446,80 @@ try {
   }
 } catch (e) {
   console.error('[VVeChat] admin seed failed:', e.message);
+}
+
+
+
+// ============================================================
+// WebHub —— 大家分享的网站
+// ------------------------------------------------------------
+// 一行一条：网址 + 一句说明 + 一张封面图（1:1 卡片）。
+// 官方那三条是「代码里的种子」：每次启动都按 URL 补齐，
+// 所以哪怕线上没有持久磁盘、每次部署都重建数据库，
+// 这三条也不会消失。图片存在仓库里（frontend/assets/webhub/），
+// 跟着代码走，同样不会丢。
+// ============================================================
+const WEBHUB_SEED = [
+  {
+    url: 'https://forgecrew-studio.onrender.com/',
+    title: 'ForgeCrew · 一句话就够',
+    desc: '用一句话描述需求，由 5 名 AI 成员协作完成项目。',
+    cover: '/assets/webhub/forgecrew.png'
+  },
+  {
+    url: 'https://lightmaker.onrender.com',
+    title: 'Lumora · 以光创作',
+    desc: '光，是可以被创建的。选一道光，织出它的形态。',
+    cover: '/assets/webhub/lightmaker.png'
+  },
+  {
+    url: 'https://windows11pro.onrender.com',
+    title: 'Windows 11',
+    desc: '基于网页的 Windows 11 桌面交互演示：开始菜单、应用列表、通知、天气、待办与登录界面。',
+    cover: '/assets/webhub/windows11pro.png'
+  }
+];
+
+// 种子按 URL 补齐（已存在就不动），作者记成 Jack —— 卡片上显示「VVeChat官方」。
+function seedWebHub() {
+  const jack = db.prepare('SELECT id FROM users WHERE username = ?').get(ADMIN_USERNAME);
+  if (!jack) return;
+  const has = db.prepare('SELECT id FROM webhub_items WHERE url = ?');
+  const ins = db.prepare(
+    'INSERT INTO webhub_items (user_id, url, title, desc, cover, official, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)'
+  );
+  for (const s of WEBHUB_SEED) {
+    if (has.get(s.url)) continue;
+    ins.run(jack.id, s.url, s.title, s.desc, s.cover, now());
+  }
+}
+
+// 三条官方条目：按 URL 补齐，部署多少次都在。
+try {
+  seedWebHub();
+} catch (e) {
+  console.error('[VVeChat] webhub seed failed:', e.message);
+}
+
+// 封面图：种子走仓库里的静态文件，用户上传的走 /api/files/:id。
+// 两种都用 <img src> 直接显示，所以这里原样透传。
+function packWebHub(row) {
+  return {
+    id: row.id,
+    url: row.url,
+    title: row.title,
+    desc: row.desc,
+    cover: row.cover,
+    official: !!row.official,
+    created_at: row.created_at,
+    user: {
+      id: row.user_id,
+      username: row.username,
+      avatar: row.avatar,
+      avatar_emoji: row.avatar_emoji,
+      avatar_color: row.avatar_color
+    }
+  };
 }
 
 
@@ -1396,6 +1476,58 @@ async function translateToEn(text) {
   } catch (e) { return ''; }
 }
 
+app.get('/api/webhub', authRequired, (req, res) => {
+  const rows = db.prepare(
+    'SELECT w.*, u.username, u.avatar, u.avatar_emoji, u.avatar_color ' +
+    'FROM webhub_items w JOIN users u ON u.id = w.user_id ' +
+    'ORDER BY w.official DESC, w.id ASC'
+  ).all();
+  res.json({ items: rows.map(packWebHub) });
+});
+
+// 发一条：网址 + 说明 + 一张封面图（图可以是 base64，存进库里）
+app.post('/api/webhub', rateLimit('write'), authRequired, (req, res) => {
+  const url = String((req.body || {}).url || '').trim();
+  let title = String((req.body || {}).title || '').trim().slice(0, 60);
+  const desc = String((req.body || {}).desc || '').trim().slice(0, 200);
+  let cover = String((req.body || {}).cover || '').trim();
+  if (!/^https?:\/\//i.test(url)) return res.status(400).json({ error: '网址要写成 https:// 开头' });
+  if (url.length > 500) return res.status(400).json({ error: '网址太长了' });
+  if (!desc) return res.status(400).json({ error: '写一句说明吧' });
+  // 没写标题就用域名顶上 —— 卡片上总得有个名字。
+  if (!title) { try { title = new URL(url).hostname.replace(/^www\./, '').slice(0, 60); } catch (_) {} }
+  // 封面图：data URL 直接存库（最多 3MB），也接受已经上传好的文件 id。
+  if (cover.startsWith('data:image/')) {
+    if (cover.length > 3 * 1024 * 1024) return res.status(413).json({ error: '图片太大（>2MB）' });
+  } else if (cover) {
+    const f = db.prepare('SELECT id FROM files WHERE id = ?').get(cover);
+    if (!f) return res.status(400).json({ error: '图片不存在' });
+    cover = '/api/files/' + f.id;
+  } else {
+    cover = '';
+  }
+  const info = db.prepare(
+    'INSERT INTO webhub_items (user_id, url, title, desc, cover, official, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)'
+  ).run(req.user.id, url, title, desc, cover, now());
+  const row = db.prepare(
+    'SELECT w.*, u.username, u.avatar, u.avatar_emoji, u.avatar_color ' +
+    'FROM webhub_items w JOIN users u ON u.id = w.user_id WHERE w.id = ?'
+  ).get(info.lastInsertRowid);
+  res.json({ ok: true, item: packWebHub(row) });
+});
+
+// 删一条：自己的，或者管理员（管理员顺手清场也用得上）
+app.delete('/api/webhub/:id', rateLimit('write'), authRequired, (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT * FROM webhub_items WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: '这条不存在' });
+  if (Number(row.user_id) !== Number(req.user.id) && !isAdmin(req.user)) {
+    return res.status(403).json({ error: '只能删自己发的' });
+  }
+  db.prepare('DELETE FROM webhub_items WHERE id = ?').run(id);
+  res.json({ ok: true });
+});
+
 app.get('/api/announcements', authRequired, (req, res) => {
   const rows = db.prepare(`
     SELECT a.id, a.body, a.body_en, a.created_at,
@@ -1502,6 +1634,8 @@ app.post('/api/control/purge-user/:id', rateLimit('write'), authRequired, requir
     // AI 对话也要跟着走 —— 不然删号之后 ai_chats 里还留着孤儿行
     db.prepare('DELETE FROM ai_chat_messages WHERE chat_id IN (SELECT id FROM ai_chats WHERE user_id = ?)').run(uid);
     db.prepare('DELETE FROM ai_chats WHERE user_id = ?').run(uid);
+    // WebHub 发布的条目也跟着走 —— 不然删号之后那儿留着一条孤儿行。
+    db.prepare('DELETE FROM webhub_items WHERE user_id = ?').run(uid);
     db.prepare('DELETE FROM users WHERE id = ?').run(uid);
   });
   try {
@@ -1691,20 +1825,6 @@ app.post('/api/admin/messages/wipe-group/:id', rateLimit('write'), authRequired,
 // The response is streamed as NDJSON so the browser can show the
 // reasoning trace and the answer as they arrive.
 // ============================================================
-// Runtime configuration lives in the database so the admin can plug in a
-// key from the UI without touching Render's environment variables.
-// Table: ai_config(key TEXT PRIMARY KEY, value TEXT)
-function aiConfigGet(key) {
-  try {
-    const row = db.prepare('SELECT value FROM ai_config WHERE key = ?').get(key);
-    return row ? row.value : '';
-  } catch (_) { return ''; }
-}
-function aiConfigSet(key, value) {
-  db.prepare('INSERT INTO ai_config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-    .run(key, value === null || value === undefined ? '' : String(value));
-}
-
 // --- provider registry -------------------------------------------------
 // needKey:false → the endpoint answers anonymously, so the panel works
 // out of the box. needKey:true → a (free) key is required; the admin
@@ -1910,7 +2030,9 @@ const THINK_BUDGETS = { low: 1024, medium: 4096, high: 16384 };
 // 对外唯一的模型入口。用户不再选 Qwen 型号,统一由 Jacky Bot 接管。
 const JACKY_MODEL_ID = 'jacky';
 
-// The key for a provider: env var first, then the database.
+// The key for a provider.
+//   只认 Render 的环境变量 —— 界面里已经没有填密钥的地方了。
+//   界面填密钥的通道（第 21 轮加的）连同 ai_config 表一起删掉了。
 function aiProviderKey(pid) {
   const p = QWEN_PROVIDERS[pid];
   if (!p) return '';
@@ -1918,15 +2040,14 @@ function aiProviderKey(pid) {
     const v = process.env[envName];
     if (v && String(v).trim()) return String(v).trim();
   }
-  return String(aiConfigGet('ai_key_' + pid) || '').trim();
+  return '';
 }
 
 // Cloudflare 的端点里要带 Account ID：
 //   https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1/chat/completions
 // 账号 ID 从环境变量或控制台配置拿；没有就这个源用不了。
 function aiAccountId() {
-  const v = process.env.CLOUDFLARE_ACCOUNT_ID || aiConfigGet('ai_cf_account_id') || '';
-  return String(v).trim();
+  return String(process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
 }
 
 // 拼上游 URL。Cloudflare 要把账号 ID 插在 base 和 path 中间。
@@ -2235,7 +2356,7 @@ async function webSearch(query, limit) {
     const items = [];
 
     // 1) Tavily — optional, best quality.
-    const tavilyKey = String(process.env.TAVILY_API_KEY || aiConfigGet('ai_key_tavily') || '').trim();
+    const tavilyKey = String(process.env.TAVILY_API_KEY || '').trim();
     if (tavilyKey) {
       try {
         const r = await fetch('https://api.tavily.com/search', {
@@ -2529,7 +2650,7 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
     chain.push(m);
   }
   if (!chain.length) {
-    return res.status(503).json({ error: '没有可用的模型源，请在设置里接入一个免费密钥' });
+    return res.status(503).json({ error: '没有可用的模型源，稍后再试一次' });
   }
 
   res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
@@ -2902,8 +3023,8 @@ app.post('/api/ai/chat', rateLimit('write'), authRequired, aiChatGuard, async (r
       type: 'error',
       // 说人话：免费源都在限流/额度用完时，告诉用户下一步该做什么。
       message: msgIsZh
-        ? '免密钥源这次都没答上来（' + reason + '）—— 你自己的网络也试过了。过会儿再问一次，或者接一个免费模型密钥。'
-        : 'No free source answered this time (' + reason + ') — your own network was tried too. Try again in a bit, or add a free model key.',
+        ? '免密钥源这次都没答上来（' + reason + '）—— 你自己的网络也试过了。过会儿再问一次就好。'
+        : 'No free source answered this time (' + reason + ') — your own network was tried too. Try again in a bit.',
       detail: errors.slice(0, 6)
     }) + '\n');
     res.end();
@@ -2947,20 +3068,15 @@ app.get('/api/ai/status', authRequired, (req, res) => {
       search: 'client',
       ready: ready.length > 0
     }],
+    // 源清单只用来展示「有哪些引擎」——密钥不再由界面提供，
+    // 所以这里不再吐 hasKey / needKey / env 这些字段。
     providers: Object.keys(QWEN_PROVIDERS).map((pid) => ({
       id: pid,
       label: QWEN_PROVIDERS[pid].label,
       labelEn: QWEN_PROVIDERS[pid].labelEn || QWEN_PROVIDERS[pid].label,
       note: QWEN_PROVIDERS[pid].note,
       noteEn: QWEN_PROVIDERS[pid].noteEn || QWEN_PROVIDERS[pid].note,
-      needKey: QWEN_PROVIDERS[pid].needKey,
-      ready: aiProviderReady(pid),
-      hasKey: !!aiProviderKey(pid),
-      // 环境变量名：设了它密钥在重新部署后也不会丢（数据库每次部署都会被清空）。
-      env: QWEN_PROVIDERS[pid].env || [],
-      // Cloudflare 除了 key 还要 Account ID —— 前端据此多画一个输入框。
-      extraField: QWEN_PROVIDERS[pid].accountId ? 'account_id' : '',
-      extraValue: QWEN_PROVIDERS[pid].accountId ? aiAccountId() : ''
+      ready: aiProviderReady(pid)
     }))
   });
 });
@@ -3114,29 +3230,6 @@ app.delete('/api/ai/chats/:id', rateLimit('write'), authRequired, (req, res) => 
   });
   const deleted = tx();
   res.json({ ok: true, deleted });
-});
-
-// Admin-only: plug in a relay key from the UI. Stored in the database, so
-// no redeploy and no environment-variable editing is needed.
-app.post('/api/ai/config', rateLimit('write'), authRequired, requireAdmin, (req, res) => {
-  const { source, key } = req.body || {};
-  // '<provider>:account_id' —— Cloudflare 的 Account ID，跟密钥分开存。
-  const isAccountId = typeof source === 'string' && source.endsWith(':account_id');
-  const base = isAccountId ? source.slice(0, -':account_id'.length) : source;
-  const allowed = Object.keys(QWEN_PROVIDERS).concat(['tavily']);
-  if (!allowed.includes(base)) return res.status(400).json({ error: '未知的源' });
-  if (isAccountId && !QWEN_PROVIDERS[base].accountId) {
-    return res.status(400).json({ error: '这个源不需要额外字段' });
-  }
-  const field = isAccountId ? 'ai_cf_account_id' : ('ai_key_' + base);
-  if (key === null || key === '') {
-    aiConfigSet(field, '');
-  } else {
-    const k = String(key).trim();
-    if (k.length < 8 || k.length > 300) return res.status(400).json({ error: '密钥格式不正确' });
-    aiConfigSet(field, k);
-  }
-  res.json({ ok: true, models: aiModelCatalog() });
 });
 
 // Remove a member from a group. Allowed for the group owner and for Jack.

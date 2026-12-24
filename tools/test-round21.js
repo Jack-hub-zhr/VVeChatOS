@@ -53,6 +53,25 @@ function blurOf(s) {
   return m ? Number(m[1]) : null;
 }
 
+// 面板的实色程度：alpha=1 是实色，blur 恒为 none
+const MATERIAL_PROBE = `(function(){
+  function info(sel){
+    var el = document.querySelector(sel);
+    if(!el) return {sel:sel, missing:true};
+    var cs = getComputedStyle(el);
+    var m = /rgba?\\(([^)]+)\\)/.exec(cs.backgroundColor);
+    var p = m ? m[1].split(',').map(Number) : [];
+    return {sel:sel, bg:cs.backgroundColor, alpha: p.length>3 ? p[3] : 1,
+            blur: cs.backdropFilter || cs.webkitBackdropFilter || 'none',
+            shadow: cs.boxShadow, radius: cs.borderRadius};
+  }
+  var lp = document.querySelector('#list-pane');
+  return {
+    listMode: lp ? (lp.dataset.mode || '') : '',
+    panels: ['.rail-pane','.list-pane','.right-pane','.notice-rail','.notice-list','.notice-detail','.ai-view'].map(info).concat([info('.modal:not(.hidden) .modal-card')])
+  };
+})()`;
+
 // 各个次级界面当前的模糊值
 const GLASS_PROBE = `(function(){
   function bf(el, pseudo){
@@ -121,64 +140,68 @@ async function main() {
   await send('Page.reload'); await sleep(4000);
   await ev("(()=>{document.querySelectorAll('.modal').forEach(m=>m.classList.add('hidden')); return 1})()");
 
-  // ---------------------------------------------------------- 1. 统一模糊
-  console.log('\n[1] 二级页面统一模糊');
+  // ---------------------------------------------------------- 1. Material 设计语言
+  console.log('\n[1] 全站 Material：实色面板，没有模糊');
   let g = {};
-  await step('弹窗走伪元素模糊（圆角才保得住）', async () => {
+  await step('弹窗是实色 + elevation，没有模糊', async () => {
     await ev("(()=>{const b=document.querySelector('#btn-plus'); if(b) b.click(); return 1})()");
     await sleep(900);
-    g = await ev(GLASS_PROBE);
-    assert.ok(blurOf(g.modalBefore), '弹窗的 ::before 没有模糊：' + g.modalBefore);
-    assert.equal(g.modal, 'none', '弹窗元素自己不能带 backdrop-filter（否则伪元素只能采到自己的底色）：' + g.modal);
-    await shot('01-modal-glass');
+    g = await ev(MATERIAL_PROBE);
+    const m = g.panels.find(p => p.sel === '.modal:not(.hidden) .modal-card');
+    assert.ok(!m.missing, '弹窗不在页面里');
+    assert.equal(m.blur, 'none', '弹窗还有模糊：' + m.blur);
+    assert.equal(m.alpha, 1, '弹窗不是实色：' + m.bg);
+    assert.ok(m.shadow && m.shadow !== 'none', '弹窗没有阴影：' + m.shadow);
+    await shot('01-modal-material');
     await ev("(()=>{document.querySelectorAll('.modal').forEach(m=>m.classList.add('hidden')); return 1})()");
     await sleep(400);
   });
 
-  await step('通知中心三块面板同一个模糊值', async () => {
+  await step('通知中心三块面板 = 聊天三大面板 = 同一套处理', async () => {
     await ev("(()=>{const b=document.querySelector('#btn-bell'); if(b) b.click(); return 1})()");
     await sleep(1300);
-    g = await ev(GLASS_PROBE);
-    const base = blurOf(g.railBefore);
-    assert.ok(base, '通知中心分类栏没有模糊');
-    assert.equal(blurOf(g.listBefore), base, '条目列的模糊值和分类列不一样');
-    assert.equal(blurOf(g.detailBefore), base, '详情列的模糊值和分类列不一样');
-    await shot('02-notice-glass');
-    await ev("(()=>{const b=document.querySelector('#notice-back'); if(b) b.click(); return 1})()");
+    g = await ev(MATERIAL_PROBE);
+    for (const sel of ['.notice-rail', '.notice-list', '.notice-detail']) {
+      const p = g.panels.find(x => x.sel === sel);
+      assert.ok(!p.missing, sel + ' 不在页面里');
+      assert.equal(p.alpha, 1, sel + ' 不是实色：' + p.bg);
+      assert.equal(p.blur, 'none', sel + ' 还有模糊：' + p.blur);
+    }
+    await shot('02-notice-material');
+    await ev("(()=>{document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); return 1})()");
     await sleep(600);
   });
 
-  await step('AI 对话区跟弹窗同一个模糊值', async () => {
+  await step('AI 对话区：实色，没有模糊', async () => {
     await ev("(()=>{const b=document.querySelector('.side-nav-item[data-pane=ai]'); if(b) b.click(); return 1})()");
     await sleep(900);
     await ev("(()=>{const b=document.querySelector('#ai-new-chat-btn'); if(b) b.click(); return 1})()");
     await sleep(900);
-    g = await ev(GLASS_PROBE);
-    assert.ok(blurOf(g.ai), 'AI 对话区没有模糊');
-    assert.equal(blurOf(g.ai), blurOf(g.modalBefore) || blurOf(g.railBefore) || blurOf(g.ai), 'AI 对话区的模糊值不统一');
-    await shot('03-ai-glass');
+    g = await ev(MATERIAL_PROBE);
+    const a = g.panels.find(p => p.sel === '.ai-view');
+    assert.ok(!a.missing, 'AI 对话区不在页面里');
+    assert.equal(a.blur, 'none', 'AI 对话区还有模糊：' + a.blur);
+    await shot('03-ai-material');
   });
 
-  await step('左栏二级页面糊、聊天页那栏不糊', async () => {
+  await step('左栏一级二级都是实色', async () => {
     await ev("(()=>{const b=document.querySelector('.side-nav-item[data-pane=discover]'); if(b) b.click(); return 1})()");
     await sleep(900);
-    g = await ev(GLASS_PROBE);
+    g = await ev(MATERIAL_PROBE);
     assert.equal(g.listMode, 'discover', '左栏没切到发现页：' + g.listMode);
-    assert.ok(blurOf(g.listAfter), '二级页面的侧栏没有模糊');
-    await ev("(()=>{const b=document.querySelector('.side-nav-item[data-pane=chats]'); if(b) b.click(); return 1})()");
-    await sleep(900);
-    g = await ev(GLASS_PROBE);
-    assert.equal(g.listMode, 'chats', '没切回聊天页');
-    assert.equal(blurOf(g.listAfter), null, '聊天页的侧栏被糊了 —— 一级页面不该动');
-    await shot('04-discover-glass');
+    const l = g.panels.find(p => p.sel === '.list-pane');
+    assert.equal(l.alpha, 1, '左栏不是实色：' + l.bg);
+    assert.equal(l.blur, 'none', '左栏还有模糊：' + l.blur);
+    await shot('04-discover-material');
   });
 
-  await step('模糊值只有一个（CSS 里就一个变量）', async () => {
-    const css = fs.readFileSync(path.join(REPO, 'frontend/hig.css'), 'utf8');
-    const defs = css.match(/--vvc-sec-glass:[^;]+;/g) || [];
-    assert.ok(defs.length >= 1, 'hig.css 里没有 --vvc-sec-glass');
-    const vals = new Set(defs.map(d => d.replace(/--vvc-sec-glass:/, '').trim()));
-    assert.ok(vals.size <= 2, '模糊值定义了不止一种：' + [...vals].join(' | '));
+  await step('玻璃层已经退场（CSS 里不再有 backdrop-filter 玻璃）', async () => {
+    const mat = fs.readFileSync(path.join(REPO, 'frontend/material.css'), 'utf8');
+    assert.ok(/backdrop-filter:\s*none\s*!important/.test(mat), 'material.css 没有全站关掉模糊的规则');
+    assert.ok(mat.indexOf('--vvc-sec-glass') < 0, 'material.css 里还留着二级玻璃变量');
+    for (const gone of ['frontend/hig.css', 'frontend/glass.css']) {
+      assert.ok(!fs.existsSync(path.join(REPO, gone)), gone + ' 还应该删掉');
+    }
   });
 
   // ---------------------------------------------------------- 2. 客户端直连
