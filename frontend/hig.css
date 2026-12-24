@@ -298,9 +298,17 @@ body.dark .side-nav-item.active .side-nav-ic { color: #7ea6ff; }
   body .rail-pane,
   body .chat-header,
   body .list-pane,
+  body .right-pane,
   body .modal-card,
   body .theme-menu,
   body .mobile-menu-sheet {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  /* 通知中心那三块的模糊在 ::before 上 —— 一并关掉 */
+  body .notice-rail::before,
+  body .notice-list::before,
+  body .notice-detail::before {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
@@ -308,10 +316,12 @@ body.dark .side-nav-item.active .side-nav-ic { color: #7ea6ff; }
   body .chat-header { background: rgba(255, 255, 255, 0.92); }
   body .list-pane { background: rgba(255, 255, 255, 0.94); }
   body .rail-pane { background: rgba(255, 255, 255, 0.94); }
+  body .right-pane { background: rgba(255, 255, 255, 0.94); }
   body.dark .topbar,
   body.dark .chat-header,
   body.dark .list-pane,
-  body.dark .rail-pane { background: rgba(22, 26, 34, 0.94); }
+  body.dark .rail-pane,
+  body.dark .right-pane { background: rgba(22, 26, 34, 0.94); }
 }
 @media (prefers-contrast: more) {
   body .list-pane,
@@ -330,7 +340,15 @@ body.theme-550c .topbar,
 body.theme-550c .rail-pane,
 body.theme-550c .chat-header,
 body.theme-550c .list-pane,
+body.theme-550c .right-pane,
 body.theme-550c .modal-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* 通知中心那三块的模糊在 ::before 上 —— 终端主题也一并关掉 */
+body.theme-550c .notice-rail::before,
+body.theme-550c .notice-list::before,
+body.theme-550c .notice-detail::before {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
