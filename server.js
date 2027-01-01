@@ -1480,7 +1480,8 @@ function announcementLetterEn(body, ts) {
 // 把通报正文翻成英文（免密钥的 MyMemory）。只在发通报时翻一次存起来。
 // 翻不动就留空 —— 界面自动回退到中文，不会出现半吊子。
 // 提醒：通报正文会发到第三方翻译服务（通报本来就是给所有人看的公开内容）。
-async function translateToEn(text) {
+// 源一：MyMemory（免费，但额度按 IP 计，用完就是 429）
+async function translateViaMyMemory(text) {
   try {
     const u = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text)
       + '&langpair=zh-CN|en-US';
@@ -1495,6 +1496,33 @@ async function translateToEn(text) {
     if (!out || /MYMEMORY WARNING|INVALID LANGUAGE|QUERY LENGTH LIMIT/i.test(out)) return '';
     return out;
   } catch (e) { return ''; }
+}
+
+// 源二：Google 的公开翻译端点（无 key）。
+// MyMemory 的免费额度是按 IP 算的 —— 同一个出口 IP 用满了就整站翻不动，
+// 所以留一个备源。
+async function translateViaGoogle(text) {
+  try {
+    const u = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=en&dt=t&q='
+      + encodeURIComponent(text);
+    const r = await fetch(u, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(6000) : undefined
+    });
+    if (!r.ok) return '';
+    const j = await r.json();
+    // 返回形状：[[["译文","原文",...],["译文",...]], ...]
+    const out = (Array.isArray(j) && Array.isArray(j[0]))
+      ? j[0].map(x => (x && x[0]) || '').join('')
+      : '';
+    return out.trim();
+  } catch (e) { return ''; }
+}
+
+async function translateToEn(text) {
+  const a = await translateViaMyMemory(text);
+  if (a) return a;
+  return await translateViaGoogle(text);
 }
 
 // 公开内容的中译英：跟全体通报的英文版走同一套服务端翻译。
