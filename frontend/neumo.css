@@ -1,0 +1,98 @@
+/* ============================================================
+   NEUMO LAYER — 毛玻璃（主）+ 新拟态（次）
+   ------------------------------------------------------------
+   载入顺序在 style.css / glass.css / hig.css 之后，同优先级下这里说了算。
+
+   毛玻璃是主角：面板保持半透明 + 模糊 + 细描边，比上一版更透一点、
+   糊得更狠一点 —— 壁纸在底下化成一片柔光，颜色透出来、细节看不清。
+
+   新拟态是配角：只在按钮、开关、输入框这类小控件上给一层
+   「左上打光、右下投影」的软阴影，让它们像浮在玻璃上。
+   不往大面板上堆 —— 玻璃和新拟态抢同一个位置会脏。
+   ============================================================ */
+
+/* ---------- 毛玻璃：更透、更糊 ---------- */
+body:not(.theme-550c) {
+  --hig-panel-fill: rgba(255, 255, 255, 0.44);
+  --hig-blur-float: 26px;
+  --hig-sat-float: 190%;
+}
+body.dark:not(.theme-550c) {
+  --hig-panel-fill: rgba(20, 24, 32, 0.50);
+}
+
+/* ---------- 新拟态：一对方向的软阴影 ---------- */
+body {
+  --neu-light: rgba(255, 255, 255, 0.95);
+  --neu-dark: rgba(38, 62, 100, 0.17);
+  --neu-shadow: -4px -4px 10px var(--neu-light), 4px 4px 10px var(--neu-dark);
+  --neu-shadow-sm: -2px -2px 6px var(--neu-light), 2px 2px 6px var(--neu-dark);
+  --neu-inset: inset -2px -2px 6px var(--neu-light), inset 2px 2px 6px var(--neu-dark);
+}
+body.dark {
+  --neu-light: rgba(255, 255, 255, 0.09);
+  --neu-dark: rgba(0, 0, 0, 0.60);
+}
+
+/* ---------- 圆形按钮：凸起来 ---------- */
+body .icon-btn {
+  box-shadow: var(--neu-shadow-sm), var(--glass-highlight);
+}
+body .icon-btn:hover {
+  box-shadow: var(--neu-shadow), var(--glass-highlight);
+}
+body .icon-btn:active {
+  box-shadow: var(--neu-inset);
+}
+
+/* ---------- 设置里的开关：轨道凹进去，钮凸出来 ---------- */
+body .more-switch-track {
+  opacity: 1;
+  background: var(--glass-bg-soft);
+  box-shadow: var(--neu-inset);
+}
+body .more-switch-knob {
+  background: #fff;
+  box-shadow: var(--neu-shadow-sm);
+}
+body .more-switch input:checked + .more-switch-track {
+  box-shadow: var(--neu-inset);
+}
+
+/* ---------- 分段控件：底凹、选中块凸 ---------- */
+body .seg {
+  background: var(--glass-bg-soft);
+  box-shadow: var(--neu-inset);
+}
+body .seg button.on {
+  box-shadow: var(--neu-shadow-sm);
+}
+
+/* ---------- 输入框：按进去 ---------- */
+body .field input,
+body .field textarea,
+body .webhub-form input,
+body .webhub-form textarea {
+  box-shadow: var(--neu-inset);
+}
+body .field input:focus,
+body .field textarea:focus {
+  box-shadow: var(--neu-inset), 0 0 0 4px rgba(59, 130, 246, 0.08);
+}
+
+/* ============================================================
+   550C 终端主题 —— 硬边等宽，跟玻璃和新拟态都不是一回事。
+   阴影颜色设成透明，等于把这一层整个关掉。
+   ============================================================ */
+body.theme-550c {
+  --neu-light: transparent;
+  --neu-dark: transparent;
+}
+
+/* ============================================================
+   系统说「减少透明度」 —— 玻璃该关就关，但界面不能变成一块白板。
+   ============================================================ */
+@media (prefers-reduced-transparency: reduce) {
+  body:not(.theme-550c) { --hig-panel-fill: rgba(255, 255, 255, 0.94); }
+  body.dark:not(.theme-550c) { --hig-panel-fill: rgba(20, 24, 32, 0.94); }
+}

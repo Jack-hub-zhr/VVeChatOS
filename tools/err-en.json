@@ -96,5 +96,7 @@
  "通报不超过 1000 字": "The announcement must be 1000 characters or fewer",
  "通报 id 不对": "Invalid announcement id",
  "通报不存在": "The announcement does not exist",
- "没有可用的模型源，稍后再试一次": "No model source available — try again in a bit"
+ "没有可用的模型源，稍后再试一次": "No model source available — try again in a bit",
+ "没有要翻译的内容": "There is nothing to translate",
+ "翻译服务暂时不可用": "The translation service is temporarily unavailable"
 }

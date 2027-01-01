@@ -125,6 +125,23 @@
       webhub_failed: '发布失败',
       webhub_empty: '还没有人分享网站',
       webhub_official: 'VVeChat官方',
+      webhub_detail: '更多描述',
+      webhub_detail_ph: '展开卡片后会看到这段文字',
+      webhub_open_site: '打开网站',
+      webhub_made: '制作',
+      translate_by_jackybot: 'Translate by JackyBot',
+      translate_working: 'JackyBot 正在翻译…',
+      translate_failed: '翻译没成功，等会儿再试',
+      translate_show_en: 'Show the original',
+      close: '关闭',
+      pref_memory: '内存管理',
+      pref_memory_desc: '浏览器本地占用',
+      pref_memory_clear: '清理',
+      pref_memory_cleared: '本地缓存已清空',
+      pref_cache_chat: '聊天记录本地缓存',
+      pref_cache_chat_desc: '在浏览器里留一份最近会话的副本，秒开和断网时也能看。服务器上的才是准的。',
+      pref_cache_off: '本地缓存已关闭',
+      pref_cache_on: '本地缓存已开启',
       moment_title: '日常',
       moment_compose: '发一条日常…',
       moment_compose_title: '发一条日常',
@@ -568,7 +585,7 @@
       notice_announcement: 'Official notice',
       notice_empty: 'No notices yet',
       notice_new: 'New official notice',
-      notice_center: 'Notification centre',
+      notice_center: 'Notifications',
       guide_open: 'Help',
       notice_all: 'All',
       notice_friend: 'Friend requests',
@@ -615,6 +632,23 @@
       webhub_failed: 'Could not post',
       webhub_empty: 'Nobody has shared a site yet',
       webhub_official: 'VVeChat Official',
+      webhub_detail: 'More details',
+      webhub_detail_ph: 'This text shows when the card is flipped open',
+      webhub_open_site: 'Open site',
+      webhub_made: 'Made',
+      translate_by_jackybot: 'Translate by JackyBot',
+      translate_working: 'JackyBot is translating…',
+      translate_failed: 'Translation did not go through, try again later',
+      translate_show_en: 'Show the original',
+      close: 'Close',
+      pref_memory: 'Memory',
+      pref_memory_desc: 'Used in this browser',
+      pref_memory_clear: 'Clear',
+      pref_memory_cleared: 'Local cache cleared',
+      pref_cache_chat: 'Local chat cache',
+      pref_cache_chat_desc: 'Keeps a copy of recent conversations in this browser for instant opens and offline reads. The server copy is the real one.',
+      pref_cache_off: 'Local cache is off',
+      pref_cache_on: 'Local cache is on',
       moment_title: 'Moments',
       moment_compose: 'Post a moment…',
       moment_compose_title: 'New moment',
@@ -1061,6 +1095,8 @@
     renderGuide();
     renderMoments();
     renderWebHub();
+    // 折叠菜单里的标签也是拼出来的 —— 切语言要跟着重贴。
+    labelMobileMenuItems($('#mobile-menu-sheet'));
     // 搜索结果里的按钮是 innerHTML 拼的，切语言时重跑一次搜索。
     const pin = $('#plus-search-input');
     if (pin && pin.value.trim() && $('#modal-plus') && !$('#modal-plus').classList.contains('hidden')) {
@@ -2137,6 +2173,9 @@
     if (it.kind === 'announcement') {
       box.innerHTML = back + '<div class="notice-detail-scroll">' + head +
         '<div class="notice-detail-body">' + escapeHtml(announcementText(it.raw)) + '</div></div>';
+      // 通报的服务端英文版没翻出来时，给一条 JackyBot 翻译条兜底。
+      const ab = box.querySelector('.notice-detail-body');
+      if (ab) attachTranslateBar(ab, announcementText(it.raw));
       return;
     }
     const line = it.kind === 'friend'
@@ -2641,6 +2680,79 @@
     }
   }
 
+  // ============================================================
+  // 本地聊天缓存（服务器为主，浏览器为辅）
+  // ------------------------------------------------------------
+  // 服务器上的那份永远是准的。本地只留「最近打开过的会话」、
+  // 每个会话最后 50 条 —— 用途只有两个：秒开、断网时还能看。
+  // ============================================================
+  const CACHE_KEY = 'vve:chat-cache';
+  const CACHE_MAX_CONVS = 20;
+  const CACHE_MAX_MSGS = 50;
+
+  function cacheOn() {
+    try { return localStorage.getItem('vve:cache-chat') !== '0'; } catch (_) { return true; }
+  }
+  function cacheRead() {
+    try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}') || {}; } catch (_) { return {}; }
+  }
+  function cacheWrite(obj) {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(obj)); } catch (_) {}
+  }
+  function cachePut(key, msgs) {
+    if (!cacheOn() || !key) return;
+    const all = cacheRead();
+    all[key] = { ts: Date.now(), msgs: (msgs || []).slice(-CACHE_MAX_MSGS) };
+    const keys = Object.keys(all).sort((a, b) => (all[b].ts || 0) - (all[a].ts || 0));
+    for (const k of keys.slice(CACHE_MAX_CONVS)) delete all[k];
+    cacheWrite(all);
+  }
+  function cacheGet(key) {
+    try { const c = cacheRead()[key]; return (c && c.msgs) || null; } catch (_) { return null; }
+  }
+
+  // 本地占用盘点 —— 给设置页的「内存管理」看。
+  // 偏好（语言、主题）和登录 token 不能删；聊天缓存和草稿是可以
+  // 随时清掉的冗余。
+  function localFootprint() {
+    const rows = [];
+    let total = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k.indexOf('vve:') !== 0) continue;
+        const v = localStorage.getItem(k) || '';
+        const bytes = (k.length + v.length) * 2;   // UTF-16，粗算
+        total += bytes;
+        rows.push({ key: k, bytes: bytes, clearable: k === CACHE_KEY || /draft/i.test(k) });
+      }
+    } catch (_) {}
+    rows.sort((a, b) => b.bytes - a.bytes);
+    return { rows: rows, total: total };
+  }
+  function clearLocalJunk() {
+    let freed = 0;
+    for (const r of localFootprint().rows) {
+      if (!r.clearable) continue;
+      try { localStorage.removeItem(r.key); freed += r.bytes; } catch (_) {}
+    }
+    return freed;
+  }
+  function fmtBytes(n) {
+    if (!n) return '0 KB';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(2) + ' MB';
+  }
+  function paintMemoryPanel() {
+    const el = $('#pref-memory-usage');
+    if (!el) return;
+    const fp = localFootprint();
+    const cache = fp.rows.find(r => r.key === CACHE_KEY);
+    const cb = cache ? cache.bytes : 0;
+    el.textContent = fmtBytes(fp.total) + '（聊天缓存 ' + fmtBytes(cb) + '，其它 ' + fmtBytes(fp.total - cb) + '）';
+  }
+
   async function loadMessages() {
     const {type,id} = state.currentChat;
     const key = convKey(type, id);
@@ -2662,9 +2774,17 @@
       const maxFreshId = fresh.reduce((m, x) => Math.max(m, x.id || 0), 0);
       const newerFromCache = existing.filter(x => (x.id||0) > maxFreshId);
       state.messagesByConv[key] = [...fresh, ...newerFromCache];
+      cachePut(key, state.messagesByConv[key]);
     } catch (e) {
       clearTimeout(slow);
       if (existing.length === 0) {
+        // 服务器拿不到 —— 翻本地缓存。服务器是准的，本地只是兜底。
+        const cached = cacheGet(key);
+        if (cached && cached.length) {
+          state.messagesByConv[key] = cached;
+          renderMessages();
+          return;
+        }
         state.messagesByConv[key] = [];
         wrap.innerHTML = `<div class="msg-system" style="background:rgba(255,59,48,0.10);color:#b91c1c;">${escapeHtml(e.message)}</div>
           <div class="msg-system" style="cursor:pointer;" id="retry-load">${t('btn_retry')}</div>`;
@@ -4343,14 +4463,70 @@
     }
   }
 
+  // 发布者后面自动跟的红色小字「制作」。
+  function webHubMade() {
+    return '<span class="webhub-made">' + escapeHtml(t('webhub_made')) + '</span>';
+  }
+
   function webHubAuthor(item) {
     // 官方条目（Jack 发的）头像位换成文字，不画头像。
     if (item.official || (item.user && item.user.username === 'Jack')) {
-      return '<span class="webhub-official">' + escapeHtml(t('webhub_official')) + '</span>';
+      return '<span class="webhub-official">' + escapeHtml(t('webhub_official')) + '</span>' + webHubMade();
     }
     const u = item.user || {};
     return '<span class="webhub-author"><span class="avatar sm">' + avatarInner(u, 22) +
-      '</span>' + escapeHtml(u.username || '') + '</span>';
+      '</span>' + escapeHtml(u.username || '') + '</span>' + webHubMade();
+  }
+
+  // JackyBot 的头像 —— 翻译条上那个小人。
+  function jbAvatarHtml() {
+    const bot = (state.friends || []).find(u => u && u.username === 'Jacky Bot') ||
+      { username: 'Jacky Bot', avatar_emoji: '🤖', avatar_color: '#4fd1c5' };
+    return '<span class="avatar sm">' + avatarInner(bot, 20) + '</span>';
+  }
+
+  // 英文界面下，公开内容下面挂一条「Translate by JackyBot」。
+  // 灰色荧光笔标注的字条 + JackyBot 头像 —— 点一下，服务端就翻。
+  // 原文有中文才挂；中文界面下不挂（原文本来就是中文）。
+  function attachTranslateBar(el, text, onTranslated) {
+    if (!el) return;
+    const src = String(text || '').trim();
+    if (lang !== 'en' || !src || !/[\u4e00-\u9fa5]/.test(src)) return;
+    if (el.parentNode && el.parentNode.querySelector('.jb-translate')) return;
+    const bar = document.createElement('div');
+    bar.className = 'jb-translate';
+    bar.innerHTML = jbAvatarHtml() +
+      '<span class="jb-translate-label">' + escapeHtml(t('translate_by_jackybot')) + '</span>';
+    let original = null;
+    bar.addEventListener('click', async () => {
+      const label = bar.querySelector('.jb-translate-label');
+      if (bar.dataset.done === '1') {
+        // 再点一下 —— 换回原文。
+        if (original !== null && onTranslated) onTranslated(original);
+        bar.dataset.done = '0';
+        label.textContent = t('translate_by_jackybot');
+        return;
+      }
+      if (bar.dataset.busy === '1') return;
+      bar.dataset.busy = '1';
+      label.textContent = t('translate_working');
+      try {
+        const r = await api('/translate', { method: 'POST', body: { text: src } });
+        if (r && r.ok && r.text) {
+          original = el.innerHTML;
+          if (onTranslated) onTranslated(r.text);
+          else el.textContent = r.text;
+          bar.dataset.done = '1';
+          label.textContent = t('translate_show_en');
+        } else {
+          label.textContent = t('translate_failed');
+        }
+      } catch (_) {
+        label.textContent = t('translate_failed');
+      }
+      bar.dataset.busy = '0';
+    });
+    el.parentNode.insertBefore(bar, el.nextSibling);
   }
 
   function renderWebHub() {
@@ -4360,17 +4536,71 @@
       grid.innerHTML = '<div class="webhub-empty">' + escapeHtml(t('webhub_empty')) + '</div>';
       return;
     }
-    grid.innerHTML = WEBHUB.items.map((it) => {
+    grid.innerHTML = WEBHUB.items.map((it, i) => {
       const cover = it.cover
         ? '<img class="webhub-cover" src="' + escapeHtml(it.cover) + '" alt="" loading="lazy" />'
         : '';
-      return '<a class="webhub-card" href="' + escapeHtml(it.url) + '" target="_blank" rel="noopener noreferrer">' +
+      // 卡片是「翻开看详情」的入口，不再直接跳外链。
+      return '<a class="webhub-card" href="' + escapeHtml(it.url) + '" data-webhub-idx="' + i + '">' +
         cover + webHubAuthor(it) +
         '<div class="webhub-card-body">' +
         '<div class="webhub-card-title">' + escapeHtml(it.title || it.url) + '</div>' +
         '<div class="webhub-card-desc">' + escapeHtml(it.desc || '') + '</div>' +
         '</div></a>';
     }).join('');
+    // 英文界面下每张卡片挂一条翻译条（标题 + 说明一起翻）。
+    $$('.webhub-card', grid).forEach((card) => {
+      const it = WEBHUB.items[Number(card.dataset.webhubIdx)];
+      if (!it) return;
+      const body = card.querySelector('.webhub-card-body');
+      if (!body) return;
+      attachTranslateBar(body, (it.title || '') + '\n' + (it.desc || ''), (en) => {
+        body.innerHTML = '<div class="webhub-card-desc">' + escapeHtml(en) + '</div>';
+      });
+    });
+  }
+
+  // 点卡片 → 反转动画 → 展开详情（封面按原图比例，不裁）。
+  function openWebHubDetail(item) {
+    const box = $('#webhub-detail');
+    if (!box || !item) return;
+    const media = $('#webhub-detail-media');
+    const img = $('#webhub-detail-img');
+    if (item.cover && media && img) {
+      img.src = item.cover;
+      img.alt = item.title || '';
+      media.classList.remove('hidden');
+    } else if (media) {
+      media.classList.add('hidden');
+    }
+    const titleEl = $('#webhub-detail-title');
+    if (titleEl) titleEl.textContent = item.title || item.url;
+    const descEl = $('#webhub-detail-desc');
+    if (descEl) descEl.textContent = item.desc || '';
+    const more = $('#webhub-detail-more');
+    if (more) {
+      more.innerHTML = '';
+      if (item.detail) {
+        const p = document.createElement('p');
+        p.textContent = item.detail;
+        more.appendChild(p);
+      }
+    }
+    const authorEl = $('#webhub-detail-author');
+    if (authorEl) authorEl.innerHTML = webHubAuthor(item);
+    const open = $('#webhub-detail-open');
+    if (open) { open.href = item.url; open.textContent = t('webhub_open_site'); }
+    box.hidden = false;
+    // 下一帧再上 .open —— 反转动画要真的跑起来才有味道。
+    requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('open')));
+    if (more) attachTranslateBar(more, item.detail || '', (en) => { more.textContent = en; });
+  }
+
+  function closeWebHubDetail() {
+    const box = $('#webhub-detail');
+    if (!box || box.hidden) return;
+    box.classList.remove('open');
+    setTimeout(() => { box.hidden = true; }, 320);
   }
 
   function openWebHub() {
@@ -4399,8 +4629,10 @@
   function openWebHubPublish() {
     const url = $('#webhub-url');
     const desc = $('#webhub-desc');
+    const detail = $('#webhub-detail-input');
     if (url) url.value = '';
     if (desc) desc.value = '';
+    if (detail) detail.value = '';
     _webhubCover = '';
     const prev = $('#webhub-preview');
     if (prev) prev.classList.add('hidden');
@@ -4458,10 +4690,10 @@
       },
       {
         i: 'sun',
-        zh: { t: '顶栏上这几个按钮', b: '桌面上直接摆在顶栏；手机上它们收进右上角的菜单里。',
-          li: ['头像：我的资料（昵称、头像、签名）', 'EN：中英文切换', '铃铛：好友申请、入群申请，还有管理员发的「全体通报」', '放大镜：搜索、加好友、建群都在这里', '主题：跟随系统 / 浅色 / 深色', '箭头：退出登录'] },
-        en: { t: 'The buttons up top', b: 'On a desktop they sit in the top bar; on a phone they move into the menu at the top right.',
-          li: ['Avatar: your profile (name, picture, bio)', 'EN: switch between Chinese and English', 'Bell: friend requests, join requests, and any official notice from the admin', 'Magnifier: search, add a friend, create a group', 'Theme: follow the system, light or dark', 'Arrow: sign out'] }
+        zh: { t: '顶栏上这几个按钮', b: '桌面上直接摆在顶栏；手机上它们收进左上角那个折叠菜单里。',
+          li: ['左上角的折叠按钮：手机上点它，菜单就拉下来', '菜单里有 WebHub、设置，还有下面这几个按钮', '头像：我的资料（昵称、头像、签名）', 'EN：中英文切换', '铃铛：好友申请、入群申请，还有管理员发的「全体通报」', '放大镜：搜索、加好友、建群都在这里', '主题：跟随系统 / 浅色 / 深色', '箭头：退出登录'] },
+        en: { t: 'The buttons up top', b: 'On a desktop they sit in the top bar; on a phone they move into the fold-out menu at the top left.',
+          li: ['The fold button at the top left pulls that menu down on a phone', 'The menu holds WebHub, Settings and the buttons below', 'Avatar: your profile (name, picture, bio)', 'EN: switch between Chinese and English', 'Bell: friend requests, join requests, and any official notice from the admin', 'Magnifier: search, add a friend, create a group', 'Theme: follow the system, light or dark', 'Arrow: sign out'] }
       },
       {
         i: 'gear',
@@ -4550,6 +4782,13 @@
           li: ['写文字，也可以只发图', '「添加图片」最多 6 张', '发表后立刻出现在流里', '没写完就关掉，会问你要不要存草稿'] },
         en: { t: 'Write one', b: 'Tap the pen in the top bar (or the "Write" pill in the sidebar) and post when you are done.',
           li: ['Write some words, or just a photo', 'Up to six photos via "Add image"', 'It shows up in the feed right away', 'Leave it half-written and it asks whether to keep a draft'] }
+      },
+      {
+        i: 'clip',
+        zh: { t: '配图二十天后自己消失', b: '照片和文件不留太久 —— 这是设计好的，不是出错。',
+          li: ['聊天里发出去的照片和文件，二十天后自动删掉', '日常里的配图也一样，正文、点赞和评论留着', '省空间，也少一份牵挂'] },
+        en: { t: 'Photos fade after twenty days', b: 'Pictures and files do not stick around — that is on purpose.',
+          li: ['Photos and files you send in chats are deleted after twenty days', 'The same goes for the pictures on a moment; the text, likes and comments stay', 'Less clutter, and one less thing to worry about'] }
       }
     ],
     discover: [
@@ -4599,26 +4838,47 @@
       },
       {
         i: 'book',
-        zh: { t: '功能说明', b: '想再听一遍五个页面的介绍，点这里重置。',
-          li: ['「重看一遍各页说明」：清掉看过的记录', '聊天 / AI / 日常 / 发现 / 设置 各有一份', '看完一页就不再打扰'] },
+        zh: { t: '功能说明', b: '想再听一遍各个页面的介绍，点这里重置。',
+          li: ['「重看一遍各页说明」：清掉看过的记录', '聊天 / AI / 日常 / 发现 / 设置 / WebHub 各有一份', '看完一页就不再打扰'] },
         en: { t: 'The guides', b: 'Want to hear the tour again? Reset it here.',
-          li: ['"Replay the page guides" forgets what you have seen', 'One guide each for Chat, AI, Moments, Discover and Settings', 'Finish a guide and it stops interrupting'] }
+          li: ['"Replay the page guides" forgets what you have seen', 'One guide each for Chat, AI, Moments, Discover, Settings and WebHub', 'Finish a guide and it stops interrupting'] }
+      },
+      {
+        i: 'gear',
+        zh: { t: '内存管理', b: '浏览器里也存了东西 —— 这里能看清楚，也能清掉。',
+          li: ['聊天记录本地缓存：服务器上的是准的，本地这份只为秒开和断网时能看', '「浏览器本地占用」写着现在占了多少', '点「清理」把冗余清掉', '不想留本地副本就把那个开关关掉'] },
+        en: { t: 'Memory', b: 'This browser keeps a copy of things too — you can see it and clear it.',
+          li: ['Local chat cache: the server copy is the real one; the local copy is only there for instant opens and offline reads', '"Used in this browser" shows how much it takes right now', 'Tap "Clear" to throw the clutter away', 'Switch the toggle off if you would rather keep no local copy'] }
       }
     ],
     webhub: [
       {
         i: 'compass',
-        zh: { t: 'WebHub：把好网站摆出来', b: '这里收集大家觉得有意思的网站 —— 一行四个方卡片，点一下就打开。',
-          li: ['卡片是方的：封面图打底，下面写着名字和一句说明', '左上角那个圆头像是谁发布的', '官方发的那几条，头像位写的是「VVeChat官方」'] },
-        en: { t: 'WebHub: the good sites, in one place', b: 'Sites people thought were worth sharing — four cards to a row, tap one to open it.',
-          li: ['Each card is square: the cover on top, the name and one line of text below', 'The round avatar says who posted it', 'The ones from the team show "VVeChat Official" instead of an avatar'] }
+        zh: { t: 'WebHub：把好网站摆出来', b: '这里收集大家觉得有意思的网站 —— 一行四个方卡片，点一下会翻面展开。',
+          li: ['卡片是方的：封面图打底，下面写着名字和一句说明', '点一下卡片：翻个面，看完整介绍（手机上占满整屏）', '发布者后面跟着红色小字「制作」'] },
+        en: { t: 'WebHub: the good sites, in one place', b: 'Sites people thought were worth sharing — four cards to a row, tap one to flip it open.',
+          li: ['Each card is square: the cover on top, the name and one line of text below', 'Tap a card and it flips open to the full write-up (full screen on a phone)', 'A small red "Made" sits right after the publisher'] }
+      },
+      {
+        i: 'book',
+        zh: { t: '卡片翻面以后', b: '封面按原图比例摆着，下面是完整的介绍。',
+          li: ['只有封面这一张图，不裁，按原图比例显示', '「更多描述」是发布者自己写的详细说明', '底下那个按钮直接跳到网站'] },
+        en: { t: 'What is behind the flip', b: 'The cover sits at its own proportions, with the full write-up underneath.',
+          li: ['Only the cover image, uncropped, shown at its own proportions', '"More details" is what the publisher wrote about it', 'The button at the bottom opens the site'] }
+      },
+      {
+        i: 'sparkle',
+        zh: { t: '英文界面里的翻译条', b: '内容是中文的时候，下面会浮出一条灰色的字条。',
+          li: ['字条上写着「Translate by JackyBot」，左边是 JackyBot 的头像', '点一下，它就把这段内容翻成英文', '再点一下，换回原文'] },
+        en: { t: 'The translate strip in English', b: 'When the text is Chinese, a grey strip shows up underneath.',
+          li: ['It reads "Translate by JackyBot", with JackyBot\'s face on the left', 'Tap it and JackyBot translates the text', 'Tap again to go back to the original'] }
       },
       {
         i: 'userplus',
         zh: { t: '发一条自己的', b: '点右上角的加号：填网址、写一句说明、选一张图，就发出去了。',
-          li: ['网址要写完整的，https:// 开头', '说明一句话就行 —— 说清楚这个网站是做什么的', '封面图会自动压成正方形', '选错图了？点预览角上的「×」重来'] },
+          li: ['网址要写完整的，https:// 开头', '说明一句话就行 —— 说清楚这个网站是做什么的', '「更多描述」可以多写几行，翻开卡片时才看得到', '封面图会自动压成正方形', '选错图了？点预览角上的「×」重来'] },
         en: { t: 'Post one of your own', b: 'Tap the plus at the top right: the URL, a short note and a picture.',
-          li: ['The URL needs the full https:// address', 'One line is enough — say what the site does', 'The cover is cropped square', 'Wrong picture? Tap the little × and pick again'] }
+          li: ['The URL needs the full https:// address', 'One line is enough — say what the site does', '"More details" can be as long as you like; it only shows once the card is flipped', 'The cover is cropped square', 'Wrong picture? Tap the little × and pick again'] }
       }
     ]
   };
@@ -4801,6 +5061,12 @@
         </div>
       </div>`;
     }).join('');
+    // 英文界面 —— 每条公开的日常下面挂一条 JackyBot 翻译条。
+    $$('.moment-post', feed).forEach((post) => {
+      const m = MOMENT.items.find(x => Number(x.id) === Number(post.dataset.id));
+      const el = post.querySelector('.text');
+      if (m && el) attachTranslateBar(el, m.content || '');
+    });
     // 默认第一条是当前这条,然后跟着滚动走。
     if (!MOMENT.items.some(m => Number(m.id) === Number(MOMENT.activeId))) {
       MOMENT.activeId = MOMENT.items.length ? MOMENT.items[0].id : null;
@@ -5820,7 +6086,7 @@
   const MOBILE_BP = 820;           // must match the CSS breakpoint
   const MOBILE_MENU_KEYS = [
     'btn-profile', 'btn-bell', 'btn-plus', 'btn-lang', 'btn-logout',
-    'theme-menu-wrap', 'topbar-jack-pill'
+    'btn-guide', 'theme-menu-wrap', 'topbar-jack-pill'
   ];
   let _mobileMenuBound = false;
   let _mobileMenuOpen = false;
@@ -5842,7 +6108,10 @@
     'btn-plus': 'search_add',
     'btn-lang': 'lang_switch',
     'btn-logout': 'log_out',
-    'theme-menu-wrap': 'toggle_theme'
+    'theme-menu-wrap': 'toggle_theme',
+    // 手机端底栏只留四个，WebHub 和设置从左上角这个折叠菜单进。
+    'mm-webhub': 'nav_webhub',
+    'mm-settings': 'nav_settings'
   };
 
   function labelMobileMenuItems(sheet) {
@@ -7606,6 +7875,8 @@
       else { closeMoments(); closeAiView(); closeWebHub(); }
       // 每个页面第一次打开都讲一遍自己（看完一次就记住，以后不再打扰）。
       maybeShowGuide(target);
+      // 打开设置页时刷新一下本地占用。
+      if (target === 'more') paintMemoryPanel();
     }));
     // The Personalisation panel also carries a Discover entry.
     const prefDiscover = $('#pref-discover-row');
@@ -7635,6 +7906,43 @@
     // WebHub：发布面板（网址 + 说明 + 一张封面图）
     bindOnce($('#webhub-add'), 'click', openWebHubPublish);
     bindOnce($('#webhub-info'), 'click', () => replayGuide('webhub'));
+
+    // 点卡片 = 翻开看详情（反转动画），不再直接跳外链。
+    const whGrid = $('#webhub-grid');
+    if (whGrid) {
+      bindOnce(whGrid, 'click', (e) => {
+        const card = e.target.closest('.webhub-card');
+        if (!card) return;
+        e.preventDefault();
+        const it = WEBHUB.items[Number(card.dataset.webhubIdx)];
+        if (!it) return;
+        card.classList.add('flipping');
+        setTimeout(() => { card.classList.remove('flipping'); openWebHubDetail(it); }, 180);
+      });
+    }
+    const whDetail = $('#webhub-detail');
+    const whClose = $('#webhub-detail-close');
+    if (whClose) bindOnce(whClose, 'click', closeWebHubDetail);
+    if (whDetail) {
+      // 点遮罩空白处也关。
+      bindOnce(whDetail, 'click', (e) => { if (e.target === whDetail) closeWebHubDetail(); });
+      bindOnce(document, 'keydown', (e) => {
+        if (e.key === 'Escape' && !whDetail.hidden) closeWebHubDetail();
+      }, null, 'webhub-detail');
+    }
+
+    // 折叠菜单里的两个入口（手机端）：WebHub 和设置。
+    // 底栏上对应的按钮在手机上是隐藏的，但直接点它照样能切页。
+    for (const id of ['mm-webhub', 'mm-settings']) {
+      const b = document.getElementById(id);
+      if (!b) continue;
+      bindOnce(b, 'click', () => {
+        const pane = b.dataset.mmPane;
+        closeMobileMenu();
+        const rail = document.querySelector('.side-nav-item[data-pane="' + pane + '"]');
+        if (rail) rail.click();
+      });
+    }
     bindOnce($('#webhub-pick'), 'click', () => $('#webhub-file')?.click());
     const whFile = $('#webhub-file');
     if (whFile) bindOnce(whFile, 'change', () => {
@@ -7656,13 +7964,14 @@
     bindOnce($('#webhub-submit'), 'click', async () => {
       const url = ($('#webhub-url')?.value || '').trim();
       const desc = ($('#webhub-desc')?.value || '').trim();
+      const detail = ($('#webhub-detail-input')?.value || '').trim().slice(0, 2000);
       const msg = $('#webhub-msg');
       const say = (x) => { if (msg) msg.textContent = x; };
       if (!/^https?:\/\//i.test(url)) { say(t('webhub_need_url')); return; }
       if (!desc) { say(t('webhub_need_desc')); return; }
       if (!_webhubCover) { say(t('webhub_need_cover')); return; }
       try {
-        await api('/webhub', { method: 'POST', body: { url, desc, cover: _webhubCover } });
+        await api('/webhub', { method: 'POST', body: { url, desc, detail, cover: _webhubCover } });
         closeModal('modal-webhub');
         toast(t('webhub_published'));
         await loadWebHub();
@@ -7670,6 +7979,27 @@
         say(e.message || t('webhub_failed'));
       }
     });
+
+    // 设置里的「内存管理」：看本地占用，也能把缓存清掉。
+    const memClear = $('#pref-memory-clear');
+    const cacheToggle = $('#toggle-cache-chat');
+    if (cacheToggle) {
+      cacheToggle.checked = cacheOn();
+      bindOnce(cacheToggle, 'change', () => {
+        try { localStorage.setItem('vve:cache-chat', cacheToggle.checked ? '1' : '0'); } catch (_) {}
+        if (!cacheToggle.checked) { try { localStorage.removeItem(CACHE_KEY); } catch (_) {} }
+        paintMemoryPanel();
+        toast(cacheToggle.checked ? t('pref_cache_on') : t('pref_cache_off'));
+      });
+    }
+    if (memClear) {
+      bindOnce(memClear, 'click', () => {
+        clearLocalJunk();
+        paintMemoryPanel();
+        toast(t('pref_memory_cleared'));
+      });
+    }
+    paintMemoryPanel();
 
     // 设置页里「重看一遍各页说明」：清掉看过的记录，重新弹说明。
     const prefGuide = $('#pref-guide-row');

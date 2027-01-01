@@ -271,6 +271,8 @@ ensureColumn('messages', 'type', "TEXT NOT NULL DEFAULT 'text'");
 ensureColumn('messages', 'meta', 'TEXT');
 ensureColumn('messages', 'reply_to', 'INTEGER');
 ensureColumn('messages', 'is_deleted', "INTEGER NOT NULL DEFAULT 0");
+// WebHub 条目的「更多描述」——卡片上除了那一句,还能再写一段。
+ensureColumn('webhub_items', 'detail', "TEXT NOT NULL DEFAULT ''");
 
 // ---------- 密码 pepper ----------
 // pepper = 服务端密钥(JWT_SECRET)⊕数据库里的随机盐。
@@ -454,7 +456,7 @@ try {
 // WebHub —— 大家分享的网站
 // ------------------------------------------------------------
 // 一行一条：网址 + 一句说明 + 一张封面图（1:1 卡片）。
-// 官方那三条是「代码里的种子」：每次启动都按 URL 补齐，
+// 官方那几条是「代码里的种子」：每次启动都按 URL 对齐，
 // 所以哪怕线上没有持久磁盘、每次部署都重建数据库，
 // 这三条也不会消失。图片存在仓库里（frontend/assets/webhub/），
 // 跟着代码走，同样不会丢。
@@ -464,33 +466,51 @@ const WEBHUB_SEED = [
     url: 'https://forgecrew-studio.onrender.com/',
     title: 'ForgeCrew · 一句话就够',
     desc: '用一句话描述需求，由 5 名 AI 成员协作完成项目。',
+    detail: '把需求写成一句话，ForgeCrew 会拆给五名各有所长的 AI 成员：有人出方案、有人写代码、有人做设计、有人挑毛病、有人负责收尾。中间的思考过程全程可见，做完还能一键回看每一次分工。适合把一个模糊的念头快速变成能跑起来的东西。',
     cover: '/assets/webhub/forgecrew.png'
   },
   {
     url: 'https://lightmaker.onrender.com',
     title: 'Lumora · 以光创作',
     desc: '光，是可以被创建的。选一道光，织出它的形态。',
+    detail: '选一道光，剩下的交给织机。Lumora 把光当成一种可编程的材料：可以调它的走向、粗细、颜色和散开的程度，织出来的形态会跟着一起变。成品可以导出成图片或视频，适合做封面、壁纸和片头。',
     cover: '/assets/webhub/lightmaker.png'
   },
   {
     url: 'https://windows11pro.onrender.com',
     title: 'Windows 11',
     desc: '基于网页的 Windows 11 桌面交互演示：开始菜单、应用列表、通知、天气、待办与登录界面。',
+    detail: '不用装系统，浏览器里就是一台 Windows 11：开始菜单、应用列表、通知中心、天气、待办、登录界面都能点。图标、窗口和动画按 Win11 的规范复刻，用来给不熟悉 Windows 的人做演示，或者当作练手桌面交互的样本。',
     cover: '/assets/webhub/windows11pro.png'
+  },
+  {
+    url: 'https://chronogrid.onrender.com',
+    title: '时格 ChronoGrid · 计划库',
+    desc: '纵轴是日期，横轴是时间 —— 一张表铺满数月。',
+    detail: '时格把计划铺成一张时间网格：纵轴日期、横轴时间，一屏能排下好几个月。点「+」新建计划就直接进时间轴开始安排，周期、日程、分类、颜色都能配，冲突和负荷会自动统计出来。计划存在自己浏览器里，随时能导出成 Word、Excel、ics 或 json 备份，也能导出到手机日历。',
+    cover: '/assets/webhub/chronogrid.png'
   }
 ];
 
-// 种子按 URL 补齐（已存在就不动），作者记成 Jack —— 卡片上显示「VVeChat官方」。
+// 种子按 URL 补齐 —— 已存在就对齐（文案、封面由种子唯一管），
+// 作者记成 Jack —— 卡片上显示「VVeChat官方」。
 function seedWebHub() {
   const jack = db.prepare('SELECT id FROM users WHERE username = ?').get(ADMIN_USERNAME);
   if (!jack) return;
   const has = db.prepare('SELECT id FROM webhub_items WHERE url = ?');
   const ins = db.prepare(
-    'INSERT INTO webhub_items (user_id, url, title, desc, cover, official, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)'
+    'INSERT INTO webhub_items (user_id, url, title, desc, cover, detail, official, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)'
+  );
+  const upd = db.prepare(
+    'UPDATE webhub_items SET title = ?, desc = ?, detail = ?, cover = ? WHERE url = ?'
   );
   for (const s of WEBHUB_SEED) {
-    if (has.get(s.url)) continue;
-    ins.run(jack.id, s.url, s.title, s.desc, s.cover, now());
+    // 对齐而不是跳过 —— 重新截的封面图、改过的描述要真的生效。
+    if (has.get(s.url)) {
+      upd.run(s.title, s.desc, s.detail || '', s.cover, s.url);
+      continue;
+    }
+    ins.run(jack.id, s.url, s.title, s.desc, s.cover, s.detail || '', now());
   }
 }
 
@@ -509,6 +529,7 @@ function packWebHub(row) {
     url: row.url,
     title: row.title,
     desc: row.desc,
+    detail: row.detail || '',
     cover: row.cover,
     official: !!row.official,
     created_at: row.created_at,
@@ -1476,6 +1497,17 @@ async function translateToEn(text) {
   } catch (e) { return ''; }
 }
 
+// 公开内容的中译英：跟全体通报的英文版走同一套服务端翻译。
+// 前端拿到结果自己显示，不落库 —— 翻的是"这一眼看到的那段话"。
+// 提醒：内容会发到第三方翻译服务（本来就是公开内容）。
+app.post('/api/translate', rateLimit('write'), authRequired, async (req, res) => {
+  const text = String((req.body || {}).text || '').trim().slice(0, 4000);
+  if (!text) return res.status(400).json({ error: '没有要翻译的内容' });
+  const en = await translateToEn(text);
+  if (!en) return res.status(503).json({ error: '翻译服务暂时不可用' });
+  res.json({ ok: true, text: en });
+});
+
 app.get('/api/webhub', authRequired, (req, res) => {
   const rows = db.prepare(
     'SELECT w.*, u.username, u.avatar, u.avatar_emoji, u.avatar_color ' +
@@ -1490,6 +1522,8 @@ app.post('/api/webhub', rateLimit('write'), authRequired, (req, res) => {
   const url = String((req.body || {}).url || '').trim();
   let title = String((req.body || {}).title || '').trim().slice(0, 60);
   const desc = String((req.body || {}).desc || '').trim().slice(0, 200);
+  // 「更多描述」—— 卡片翻面以后才看得到的那段字。
+  const detail = String((req.body || {}).detail || '').trim().slice(0, 2000);
   let cover = String((req.body || {}).cover || '').trim();
   if (!/^https?:\/\//i.test(url)) return res.status(400).json({ error: '网址要写成 https:// 开头' });
   if (url.length > 500) return res.status(400).json({ error: '网址太长了' });
@@ -1507,8 +1541,8 @@ app.post('/api/webhub', rateLimit('write'), authRequired, (req, res) => {
     cover = '';
   }
   const info = db.prepare(
-    'INSERT INTO webhub_items (user_id, url, title, desc, cover, official, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)'
-  ).run(req.user.id, url, title, desc, cover, now());
+    'INSERT INTO webhub_items (user_id, url, title, desc, cover, detail, official, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
+  ).run(req.user.id, url, title, desc, cover, detail, now());
   const row = db.prepare(
     'SELECT w.*, u.username, u.avatar, u.avatar_emoji, u.avatar_color ' +
     'FROM webhub_items w JOIN users u ON u.id = w.user_id WHERE w.id = ?'
@@ -4959,6 +4993,44 @@ function cleanupOldMessages() {
 }
 cleanupOldMessages();
 setInterval(cleanupOldMessages, 60 * 60 * 1000); // every hour
+
+// ============================================================
+// 媒体 20 天自动清理
+// ------------------------------------------------------------
+// 聊天里的图片和文件、朋友圈的配图，20 天后自动消失 ——
+// 省空间，也少一份牵挂。文字一律留着：聊天正文、朋友圈正文、
+// 评论、点赞都不动。
+// ============================================================
+const MEDIA_TTL_MS = 20 * 24 * 60 * 60 * 1000;
+function cleanupOldMedia() {
+  try {
+    // created_at 是 INTEGER(epoch 毫秒) —— 这里必须传毫秒数。
+    const cutoff = Date.now() - MEDIA_TTL_MS;
+    // 1) 聊天里的图片消息和文件消息（image 的正文是 data URL，
+    //    file 的正文是 files 表的 id）
+    const delMsgs = db.prepare("DELETE FROM messages WHERE type IN ('image','file') AND created_at < ?").run(cutoff);
+    // 2) files 表 + 磁盘上的文件本体
+    const oldFiles = db.prepare('SELECT id, path FROM files WHERE created_at < ?').all(cutoff);
+    for (const f of oldFiles) {
+      try { fs.unlinkSync(path.join(UPLOAD_DIR, path.basename(f.path))); } catch (_) {}
+    }
+    const delFiles = db.prepare('DELETE FROM files WHERE created_at < ?').run(cutoff);
+    // 3) 朋友圈的配图 —— 正文、评论、点赞原样保留
+    const delMom = db.prepare("UPDATE moments SET images = '[]' WHERE created_at < ? AND images <> '[]'").run(cutoff);
+    // 4) 朋友圈封面照片
+    let delCover = { changes: 0 };
+    try {
+      delCover = db.prepare("UPDATE moment_covers SET data = '' WHERE updated_at < ? AND data <> ''").run(cutoff);
+    } catch (_) {}
+    if (delMsgs.changes || delFiles.changes || delMom.changes || delCover.changes) {
+      console.log('[VVeChat] media cleanup: ' + delMsgs.changes + ' messages, ' +
+        delFiles.changes + ' files, ' + delMom.changes + ' moments, ' +
+        delCover.changes + ' covers (older than 20d)');
+    }
+  } catch (e) { console.error('[VVeChat] media cleanup error:', e); }
+}
+cleanupOldMedia();
+setInterval(cleanupOldMedia, 60 * 60 * 1000).unref(); // every hour
 
 // ============================================================
 // Recommended groups (Discover) — groups with recommended=1
