@@ -6242,9 +6242,12 @@ body.dark .webhub-made { color: #ff6369; }
   display: flex; flex-wrap: wrap; gap: 8px;
   margin-top: 10px;
 }
-.webhub-pick-item, .webhub-preview .webhub-pick {
+/* 预览里的缩略图跟「选一张图」那个按钮不是一回事 —— 内边距得清掉，
+   否则里面的图会被挤小一圈。 */
+.webhub-preview .webhub-pick {
   position: relative;
   width: 84px; height: 84px;
+  padding: 0;
   border-radius: 10px;
   overflow: hidden;
   border: 2px solid transparent;
