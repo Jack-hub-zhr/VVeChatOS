@@ -161,6 +161,11 @@ async function main() {
     assert.ok(s.wl.length > 0, 'WebHub 那项没有文字标签');
   });
 
+  await step('折叠菜单里没有「我的资料」（列表顶部那行头像才是入口）', async () => {
+    const s = await ev("(()=>{const sheet=document.querySelector('#mobile-menu-sheet'); const rows=[...sheet.children].map(c=>(c.textContent||'').trim()).filter(Boolean); return {rows:rows, hasProfile: rows.some(t=>/我的资料|My profile/.test(t))};})()");
+    assert.equal(s.hasProfile, false, '折叠菜单里还有「我的资料」：' + JSON.stringify(s.rows));
+  });
+
   await step('折叠菜单点 WebHub 能切过去', async () => {
     await ev("(()=>{const b=document.querySelector('#btn-mobile-menu'); if(b) b.click(); return 1})()");
     await sleep(700);

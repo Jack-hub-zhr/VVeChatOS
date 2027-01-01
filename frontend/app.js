@@ -6122,7 +6122,7 @@
   // ============================================================
   const MOBILE_BP = 820;           // must match the CSS breakpoint
   const MOBILE_MENU_KEYS = [
-    'btn-profile', 'btn-bell', 'btn-plus', 'btn-lang', 'btn-logout',
+    'btn-bell', 'btn-plus', 'btn-lang', 'btn-logout',
     'btn-guide', 'theme-menu-wrap', 'topbar-jack-pill'
   ];
   let _mobileMenuBound = false;
@@ -6139,7 +6139,6 @@
   // The sheet labels are i18n keys, resolved at render time — the language
   // can change while the sheet is open.
   const MOBILE_MENU_LABELS = {
-    'btn-profile': 'my_profile',
     'btn-guide': 'guide_open',
     'btn-bell': 'notice_center',
     'btn-plus': 'search_add',
