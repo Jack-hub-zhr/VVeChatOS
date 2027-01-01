@@ -1521,12 +1521,45 @@ async function translateViaGoogle(text) {
 }
 
 let _translateDiag = '';
+// 源三：Pollinations 的免密钥模型（OpenAI 兼容接口）。
+// 前两个公共翻译服务的额度/限流都按出口 IP 算，机房 IP 很容易撞墙；
+// 这个不要钱也不要 key，兜底最稳。
+async function translateViaPollinations(text) {
+  try {
+    const r = await fetch('https://text.pollinations.ai/openai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'openai-fast',
+        messages: [{
+          role: 'user',
+          content: 'Translate the following Chinese text into natural English. '
+            + 'Output ONLY the translation — no quotes, no explanation, no original text.\n\n' + text
+        }],
+        max_tokens: 1200
+      }),
+      signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(25000) : undefined
+    });
+    if (!r.ok) { _translateDiag += 'pollinations:http' + r.status + ' '; return ''; }
+    const j = await r.json();
+    let out = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').trim();
+    // 模型偶尔会带上引号或「Translation:」前缀 —— 去掉。
+    out = out.replace(/^(翻译|译文|translation)\s*[:：]\s*/i, '').replace(/^["'「『]|["'」』]$/g, '').trim();
+    if (!out) { _translateDiag += 'pollinations:empty '; return ''; }
+    // 原样吐回来 = 没翻动。
+    if (!/[A-Za-z]/.test(out)) { _translateDiag += 'pollinations:noenglish '; return ''; }
+    return out;
+  } catch (e) { _translateDiag += 'pollinations:' + (e && e.message ? e.message.slice(0,40) : 'err') + ' '; return ''; }
+}
+
 async function translateToEn(text) {
   _translateDiag = '';
   const a = await translateViaMyMemory(text);
   if (a) return a;
   const b = await translateViaGoogle(text);
   if (b) return b;
+  const c = await translateViaPollinations(text);
+  if (c) return c;
   return '';
 }
 
