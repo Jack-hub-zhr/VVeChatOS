@@ -1570,7 +1570,23 @@ app.post('/api/translate', rateLimit('write'), authRequired, async (req, res) =>
   const text = String((req.body || {}).text || '').trim().slice(0, 4000);
   if (!text) return res.status(400).json({ error: '没有要翻译的内容' });
   const en = await translateToEn(text);
-  if (!en) return res.status(503).json({ error: '翻译服务暂时不可用', diag: _translateDiag });
+  if (en) return res.json({ ok: true, text: en });
+  // 服务端的公共翻译源全被限流了 —— 额度/限流都按出口 IP 算，
+  // 机房 IP 常年撞墙（MyMemory 429、Google 429、Pollinations 402）。
+  // 这时候把「让用户自己的设备去问」的候选交给前端：
+  // 浏览器用自己的网络直连免密钥源，跟 Jacky Bot 聊天同一条路。
+  let cands = [];
+  try {
+    cands = aiRelayBuildList([
+      { role: 'system', content: 'Translate the following Chinese text into natural English. Output ONLY the translation — no quotes, no explanation, no original text.' },
+      { role: 'user', content: text }
+    ], { thinking: false, level: 'low' }) || [];
+  } catch (_) {}
+  res.status(503).json({
+    error: '翻译服务暂时不可用',
+    diag: _translateDiag,
+    client_candidates: cands
+  });
   res.json({ ok: true, text: en });
 });
 

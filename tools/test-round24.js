@@ -177,6 +177,28 @@ async function main() {
     await sleep(600);
   });
 
+  await step('英文界面：公开内容下有 JackyBot 翻译条，点一下能翻成英文', async () => {
+    await ev("(()=>{const b=document.querySelector('#btn-lang'); if(b) b.click(); return 1})()");
+    await sleep(1600);
+    await ev("(()=>{const b=document.querySelector('.side-nav-item[data-pane=webhub]'); if(b) b.click(); return 1})()");
+    await sleep(2500);
+    const bar = await ev("(()=>{const b=document.querySelector('.jb-translate'); return b?{txt:(b.textContent||'').trim(), hasAvatar:!!b.querySelector('.avatar')}:null})()");
+    assert.ok(bar, '英文界面下没有翻译条');
+    assert.ok(bar.hasAvatar, '翻译条上没有 JackyBot 头像');
+    assert.ok(/Translate by JackyBot/.test(bar.txt), '翻译条文字不对：' + bar.txt);
+    // 点一下，等它翻（模型可能要走十几秒）
+    await ev("(()=>{const b=document.querySelector('.jb-translate'); if(b) b.click(); return 1})()");
+    let after = null;
+    for (let i = 0; i < 45; i++) {
+      await sleep(1000);
+      after = await ev("(()=>{const b=document.querySelector('.jb-translate'); const body=document.querySelector('.webhub-card-body'); return {label:b?(b.textContent||'').trim():'', text:(body&&body.textContent)||''};})()");
+      if (/Show the original|显示原文/.test(after.label)) break;
+    }
+    assert.ok(/Show the original|显示原文/.test(after.label), '翻译没完成：' + after.label + ' / ' + after.text.slice(0, 60));
+    assert.ok(/[A-Za-z]/.test(after.text), '没翻成英文：' + after.text.slice(0, 80));
+    await shot('03-en-translate');
+  });
+
   console.log('\n[3] 设计语言 / 设置 / 说明');
   await step('面板是毛玻璃：半透明 + 有模糊', async () => {
     const s = await ev("(()=>{const e=document.querySelector('.list-pane'); const c=getComputedStyle(e); const bf=c.backdropFilter||c.webkitBackdropFilter||'none'; const m=/rgba?\\(([^)]+)\\)/.exec(c.backgroundColor); const p=m?m[1].split(',').map(x=>parseFloat(x)):[]; return {bf, alpha:p.length>3?p[3]:1};})()");
@@ -208,8 +230,9 @@ async function main() {
     await sleep(900);
     const body = await ev("(()=>{const b=document.querySelector('#guide-body'); return {open:!document.querySelector('#modal-guide').classList.contains('hidden'), txt:(b&&b.textContent)||''};})()");
     assert.ok(body.open, '说明弹窗没打开');
-    assert.ok(body.txt.indexOf('翻') >= 0, '说明里没讲翻面：' + body.txt.slice(0, 140));
-    assert.ok(body.txt.indexOf('制作') >= 0, '说明里没讲「制作」：' + body.txt.slice(0, 140));
+    // 说明会用当前界面的语言 —— 中英文都认
+    assert.ok(/翻|flip/i.test(body.txt), '说明里没讲翻面：' + body.txt.slice(0, 140));
+    assert.ok(/制作|Made/.test(body.txt), '说明里没讲「制作」：' + body.txt.slice(0, 140));
   });
 
   await step('说明弹窗：设置页讲了内存管理', async () => {
@@ -227,7 +250,7 @@ async function main() {
       await ev("(()=>{const b=document.querySelector('#guide-next'); if(b) b.click(); return 1})()");
       await sleep(350);
     }
-    assert.ok(all.indexOf('内存') >= 0 || all.indexOf('缓存') >= 0, '说明里没讲内存管理：' + all.slice(0, 200));
+    assert.ok(/内存|缓存|Memory|cache/i.test(all), '说明里没讲内存管理：' + all.slice(0, 200));
   });
 
   close();

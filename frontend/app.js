@@ -4511,11 +4511,23 @@
       bar.dataset.busy = '1';
       label.textContent = t('translate_working');
       try {
-        const r = await api('/translate', { method: 'POST', body: { text: src } });
-        if (r && r.ok && r.text) {
+        // 服务端先翻（一次翻译全员复用）。
+        const res = await fetch(API_BASE + '/api/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.token },
+          body: JSON.stringify({ text: src })
+        });
+        const j = await res.json().catch(() => null);
+        let en = (res.ok && j && j.text) ? j.text : '';
+        // 服务端的公共翻译源被限流（额度按出口 IP 算，机房 IP 常年撞墙）——
+        // 改用用户自己的网络去问，跟 Jacky Bot 聊天是同一条路。
+        if (!en && j && j.client_candidates) {
+          en = await translateViaClient(j.client_candidates);
+        }
+        if (en) {
           original = el.innerHTML;
-          if (onTranslated) onTranslated(r.text);
-          else el.textContent = r.text;
+          if (onTranslated) onTranslated(en);
+          else el.textContent = en;
           bar.dataset.done = '1';
           label.textContent = t('translate_show_en');
         } else {
@@ -4527,6 +4539,22 @@
       bar.dataset.busy = '0';
     });
     el.parentNode.insertBefore(bar, el.nextSibling);
+  }
+
+  // 用用户自己的网络去问免密钥源 —— 跟 Jacky Bot 聊天走的是同一条路。
+  // 服务端的公共翻译源被限流时，这是唯一还能翻的路。
+  async function translateViaClient(candidates) {
+    for (const c of candidates || []) {
+      try {
+        const out = await aiRelayFetch(c);
+        const txt = String(out.text || '').trim()
+          .replace(/^(翻译|译文|translation)\s*[:：]\s*/i, '')
+          .replace(/^["'「『]|["'」』]$/g, '')
+          .trim();
+        if (txt && /[A-Za-z]/.test(txt)) return txt;
+      } catch (_) {}
+    }
+    return '';
   }
 
   function renderWebHub() {
