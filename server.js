@@ -1489,13 +1489,13 @@ async function translateViaMyMemory(text) {
       headers: { 'User-Agent': 'Mozilla/5.0' },
       signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(6000) : undefined
     });
-    if (!r.ok) return '';
+    if (!r.ok) { _translateDiag += 'mymemory:http' + r.status + ' '; return ''; }
     const j = await r.json();
     let out = String((j.responseData && j.responseData.translatedText) || '');
     out = out.replace(/<!\[CDATA\[|\]\]>/g, '').trim();
-    if (!out || /MYMEMORY WARNING|INVALID LANGUAGE|QUERY LENGTH LIMIT/i.test(out)) return '';
+    if (!out || /MYMEMORY WARNING|INVALID LANGUAGE|QUERY LENGTH LIMIT/i.test(out)) { _translateDiag += 'mymemory:quota '; return ''; }
     return out;
-  } catch (e) { return ''; }
+  } catch (e) { _translateDiag += 'mymemory:' + (e && e.message ? e.message.slice(0,40) : 'err') + ' '; return ''; }
 }
 
 // 源二：Google 的公开翻译端点（无 key）。
@@ -1509,20 +1509,25 @@ async function translateViaGoogle(text) {
       headers: { 'User-Agent': 'Mozilla/5.0' },
       signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(6000) : undefined
     });
-    if (!r.ok) return '';
+    if (!r.ok) { _translateDiag += 'google:http' + r.status + ' '; return ''; }
     const j = await r.json();
     // 返回形状：[[["译文","原文",...],["译文",...]], ...]
     const out = (Array.isArray(j) && Array.isArray(j[0]))
       ? j[0].map(x => (x && x[0]) || '').join('')
       : '';
+    if (!out.trim()) { _translateDiag += 'google:empty '; return ''; }
     return out.trim();
-  } catch (e) { return ''; }
+  } catch (e) { _translateDiag += 'google:' + (e && e.message ? e.message.slice(0,40) : 'err') + ' '; return ''; }
 }
 
+let _translateDiag = '';
 async function translateToEn(text) {
+  _translateDiag = '';
   const a = await translateViaMyMemory(text);
   if (a) return a;
-  return await translateViaGoogle(text);
+  const b = await translateViaGoogle(text);
+  if (b) return b;
+  return '';
 }
 
 // 公开内容的中译英：跟全体通报的英文版走同一套服务端翻译。
@@ -1532,7 +1537,7 @@ app.post('/api/translate', rateLimit('write'), authRequired, async (req, res) =>
   const text = String((req.body || {}).text || '').trim().slice(0, 4000);
   if (!text) return res.status(400).json({ error: '没有要翻译的内容' });
   const en = await translateToEn(text);
-  if (!en) return res.status(503).json({ error: '翻译服务暂时不可用' });
+  if (!en) return res.status(503).json({ error: '翻译服务暂时不可用', diag: _translateDiag });
   res.json({ ok: true, text: en });
 });
 
