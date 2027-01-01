@@ -196,6 +196,9 @@ async function main() {
     }
     assert.ok(/Show the original|显示原文/.test(after.label), '翻译没完成：' + after.label + ' / ' + after.text.slice(0, 60));
     assert.ok(/[A-Za-z]/.test(after.text), '没翻成英文：' + after.text.slice(0, 80));
+    // 点翻译条不能连带把卡片点开 —— 详情层不该被弹出来。
+    const opened = await ev("!document.querySelector('#webhub-detail').hidden");
+    assert.equal(opened, false, '点翻译条把详情层也顶出来了');
     await shot('03-en-translate');
   });
 

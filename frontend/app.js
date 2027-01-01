@@ -4498,7 +4498,11 @@
     bar.innerHTML = jbAvatarHtml() +
       '<span class="jb-translate-label">' + escapeHtml(t('translate_by_jackybot')) + '</span>';
     let original = null;
-    bar.addEventListener('click', async () => {
+    bar.addEventListener('click', async (e) => {
+      // 翻译条是在卡片（<a>）里面的 —— 不拦住冒泡的话，
+      // 点一下翻译条会连带把卡片点开、详情层弹出来。
+      e.stopPropagation();
+      e.preventDefault();
       const label = bar.querySelector('.jb-translate-label');
       if (bar.dataset.done === '1') {
         // 再点一下 —— 换回原文。
