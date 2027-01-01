@@ -84,6 +84,16 @@ async function main() {
     const s = await send('Page.captureScreenshot', {});
     fs.writeFileSync(SHOTS + '/' + n + '.png', Buffer.from(s.data, 'base64'));
   };
+  // WebHub 的卡片是异步加载的 —— 断言前先等它们真的出现。
+  // 刚部署完的实例还在冷启动，不等就会误判成「一张卡片都没有」。
+  const waitCards = async (min = 1) => {
+    for (let i = 0; i < 30; i++) {
+      const n = await ev("document.querySelectorAll('.webhub-card').length");
+      if (n >= min) return n;
+      await sleep(1000);
+    }
+    return 0;
+  };
 
   await send('Page.navigate', { url: BASE + '/' });
   await sleep(3500);
@@ -98,6 +108,7 @@ async function main() {
   await step('进 WebHub，卡片带红色「制作」小字', async () => {
     await ev("(()=>{const b=document.querySelector('.side-nav-item[data-pane=webhub]'); if(b) b.click(); return 1})()");
     await sleep(2000);
+    await waitCards(4);
     const s = await ev("(()=>{const c=[...document.querySelectorAll('.webhub-card')]; return {n:c.length, made:c.map(x=>{const m=x.querySelector('.webhub-made'); return m?{txt:m.textContent, size:getComputedStyle(m).fontSize, color:getComputedStyle(m).color}:null;})};})()");
     assert.ok(s.n >= 4, '卡片数不对：' + s.n);
     for (const m of s.made) {
@@ -160,13 +171,16 @@ async function main() {
   });
 
   await step('WebHub 一排一个', async () => {
+    const cnt = await waitCards(4);
+    assert.ok(cnt >= 4, '卡片没加载出来：' + cnt);
     const s = await ev("(()=>{const g=document.querySelector('#webhub-grid'); const cs=getComputedStyle(g); const tops=[...document.querySelectorAll('.webhub-card')].map(x=>Math.round(x.getBoundingClientRect().top)); const first=tops.filter(t=>t===tops[0]); return {cols:cs.gridTemplateColumns, firstRow:first.length, n:tops.length};})()");
     assert.equal(String(s.cols).split(' ').length, 1, '不是一列：' + s.cols);
     assert.equal(s.firstRow, 1, '第一行不止一个：' + s.firstRow);
   });
 
   await step('点卡片占满全屏 + 翻面动画', async () => {
-    await ev("(()=>{const c=document.querySelector('.webhub-card'); c.click(); return 1})()");
+    await waitCards(1);
+    await ev("(()=>{const c=document.querySelector('.webhub-card'); if(c) c.click(); return 1})()");
     await sleep(900);
     const s = await ev("(()=>{const d=document.querySelector('#webhub-detail'); const p=document.querySelector('#webhub-detail-panel'); const r=p.getBoundingClientRect(); return {hidden:d.hidden, w:Math.round(r.width), vw:window.innerWidth, rad:getComputedStyle(p).borderRadius};})()");
     assert.equal(s.hidden, false, '详情没打开');
