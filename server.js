@@ -1856,6 +1856,12 @@ app.post('/api/control/purge-user/:id', rateLimit('write'), authRequired, requir
     db.prepare('DELETE FROM ai_chats WHERE user_id = ?').run(uid);
     // WebHub 发布的条目也跟着走 —— 不然删号之后那儿留着一条孤儿行。
     db.prepare('DELETE FROM webhub_items WHERE user_id = ?').run(uid);
+    // 这个号传的文件也一起清掉（WebHub 的截图走的就是这条路）——
+    // 不然条目没了，图还在，谁拿到链接都能看。
+    for (const f of db.prepare('SELECT id, path FROM files WHERE owner_id = ?').all(uid)) {
+      try { fs.unlinkSync(path.join(UPLOAD_DIR, path.basename(f.path))); } catch (_) {}
+      db.prepare('DELETE FROM files WHERE id = ?').run(f.id);
+    }
     db.prepare('DELETE FROM users WHERE id = ?').run(uid);
   });
   try {
