@@ -4581,13 +4581,18 @@
         '</div></a>';
     }).join('');
     // 英文界面下每张卡片挂一条翻译条（标题 + 说明一起翻）。
+    // 挂在「说明」下面 —— 卡片正文是绝对定位钉在底部的，
+    // 挂在它外面会跑到卡片左上角、正好压住「VVeChat官方」徽标。
     $$('.webhub-card', grid).forEach((card) => {
       const it = WEBHUB.items[Number(card.dataset.webhubIdx)];
       if (!it) return;
-      const body = card.querySelector('.webhub-card-body');
-      if (!body) return;
-      attachTranslateBar(body, (it.title || '') + '\n' + (it.desc || ''), (en) => {
-        body.innerHTML = '<div class="webhub-card-desc">' + escapeHtml(en) + '</div>';
+      const titleEl = card.querySelector('.webhub-card-title');
+      const descEl = card.querySelector('.webhub-card-desc');
+      if (!titleEl || !descEl) return;
+      attachTranslateBar(descEl, (it.title || '') + '\n' + (it.desc || ''), (en) => {
+        // 译文整段放进说明里，标题保留产品名。
+        titleEl.textContent = it.title || it.url;
+        descEl.textContent = en;
       });
     });
   }

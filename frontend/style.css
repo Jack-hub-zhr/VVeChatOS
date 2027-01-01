@@ -6373,6 +6373,14 @@ body.dark .webhub-detail-close { background: rgba(30, 36, 48, .72); }
 .jb-translate:active { transform: scale(.97); }
 .jb-translate .avatar { width: 20px; height: 20px; font-size: 11px; }
 body.dark .jb-translate { background: rgba(148, 163, 184, .24); color: var(--ink-2); }
+/* 卡片里的那条压在深色渐变上 —— 得换成浅底白字，不然看不清。 */
+.webhub-card .jb-translate {
+  background: rgba(255, 255, 255, .26);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, .30);
+}
+.webhub-card .jb-translate:hover { background: rgba(255, 255, 255, .38); }
+.webhub-card .jb-translate .avatar { box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
 
 /* ============================================================
    手机端 —— 底栏只留四个，WebHub/设置进左上角折叠菜单
