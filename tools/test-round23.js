@@ -23,7 +23,7 @@ const SUF = String(Date.now()).slice(-6);
 const A = 'r23a' + SUF;
 const PASS = 'R23Pass123';
 const path = require('path');
-const COVER_PNG = path.join(__dirname, '..', 'frontend', 'assets', 'webhub', 'forgecrew.png');
+const COVER_PNG = path.join(__dirname, '..', 'frontend', 'assets', 'webhub', 'forgecrew-1.jpg');
 
 let pass = 0, fail = 0;
 async function step(name, fn) {
@@ -167,11 +167,9 @@ async function main() {
     assert.ok(official.length >= 3, '官方条目没有「VVeChat官方」标记');
     for (const c of official) assert.ok(!c.avatar, '官方条目的头像位应该是文字，不是头像');
   });
-  await step('一行放四张', async () => {
-    const s = await ev("(()=>{const g=document.querySelector('.webhub-grid'); const cs=getComputedStyle(g); const tops=[...document.querySelectorAll('.webhub-card')].map(x=>Math.round(x.getBoundingClientRect().top)); const first=tops.filter(t=>t===tops[0]); return {cols:cs.gridTemplateColumns, firstRow:first.length};})()");
-    const cols = String(s.cols);
-    assert.ok(cols.indexOf('repeat(4') === 0 || cols.split(' ').length === 4, '不是四列：' + cols);
-    assert.ok(s.firstRow >= 3, '第一行没排下四张：' + s.firstRow);
+  await step('一行一条（GitHub 仓库列表那种排法）', async () => {
+    const s = await ev("(()=>{const tops=[...document.querySelectorAll('.webhub-row')].map(x=>Math.round(x.getBoundingClientRect().top)); const first=tops.filter(t=>t===tops[0]); return {firstRow:first.length, n:tops.length};})()");
+    assert.equal(s.firstRow, 1, '第一行不止一个：' + s.firstRow);
   });
   await step('Jack 发布的条目头像位写的是「VVeChat官方」', async () => {
     const s = await ev("(()=>{const b=document.querySelector('.webhub-official'); return b?b.textContent.trim():'';})()");
@@ -191,12 +189,13 @@ async function main() {
     const node = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#webhub-file' });
     await send('DOM.setFileInputFiles', { files: [COVER_PNG], nodeId: node.nodeId });
     await sleep(1800);
-    const picked = await ev("({cover: !document.querySelector('#webhub-preview').classList.contains('hidden'), src: (document.querySelector('#webhub-preview-img')||{}).src||''})");
-    assert.ok(picked.cover, '封面图没选上');
-    assert.ok(picked.src.indexOf('data:image/') === 0, '封面不是 data URL：' + picked.src.slice(0, 40));
+    const picked = await ev("(()=>{const box=document.querySelector('#webhub-preview'); const p=box&&box.querySelector('.webhub-pick'); return {cover: !box.classList.contains('hidden'), n: box?box.querySelectorAll('.webhub-pick').length:0, src: p?(p.querySelector('img')||{}).src||'':''};})()");
+    assert.ok(picked.cover, '截图没选上');
+    assert.ok(picked.n >= 1, '预览里没有缩略图：' + picked.n);
+    assert.ok(picked.src.indexOf('data:image/') === 0, '截图不是 data URL：' + picked.src.slice(0, 40));
     await ev("(()=>{document.querySelector('#webhub-submit').click(); return 1})()");
     await sleep(2500);
-    const s = await ev("(()=>{const c=[...document.querySelectorAll('.webhub-card')]; const mine=c.find(x=>(x.getAttribute('href')||'').indexOf('example.com/r23')>=0); return {n:c.length, mine:!!mine, msg:(document.querySelector('#webhub-msg')||{}).textContent||''};})()");
+    const s = await ev("(()=>{const c=[...document.querySelectorAll('.webhub-row')]; const mine=c.find(x=>(x.getAttribute('href')||'').indexOf('example.com/r23')>=0); return {n:c.length, mine:!!mine, msg:(document.querySelector('#webhub-msg')||{}).textContent||''};})()");
     assert.ok(s.mine, '新发的卡片没出来：' + JSON.stringify(s));
     const list = await api('/api/webhub', jh(token));
     const it = (list.data.items || []).find(x => String(x.url).indexOf('example.com/r23') >= 0);

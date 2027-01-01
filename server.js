@@ -185,7 +185,8 @@ db.exec(`
   );
 
   -- WebHub：大家分享的网站。一行一条，图片存在 uploads 目录，
-  -- 官方那三条是代码里的种子 —— 每次启动都重建，所以部署不会把它们弄丢。
+  -- 官方那几条是代码里的种子 —— 每次启动都重建，所以部署不会把它们弄丢。
+  -- shots 是图集：JSON 数组，第一张就是封面。
   CREATE TABLE IF NOT EXISTS webhub_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -193,6 +194,7 @@ db.exec(`
     title TEXT NOT NULL DEFAULT '',
     desc TEXT NOT NULL DEFAULT '',
     cover TEXT NOT NULL DEFAULT '',
+    shots TEXT NOT NULL DEFAULT '[]',
     official INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
   );
@@ -455,82 +457,101 @@ try {
 // ============================================================
 // WebHub —— 大家分享的网站
 // ------------------------------------------------------------
-// 一行一条：网址 + 一句说明 + 一张封面图（1:1 卡片）。
+// 一行一条：网址 + 一句说明 + 截图（图集最多 9 张，第一张是封面）。
 // 官方那几条是「代码里的种子」：每次启动都按 URL 对齐，
 // 所以哪怕线上没有持久磁盘、每次部署都重建数据库，
-// 这三条也不会消失。图片存在仓库里（frontend/assets/webhub/），
+// 这几条也不会消失。图片存在仓库里（frontend/assets/webhub/），
 // 跟着代码走，同样不会丢。
 // ============================================================
+const WEBHUB_MAX_SHOTS = 9;   // 图集上限（含封面）
+
 const WEBHUB_SEED = [
   {
     url: 'https://forgecrew-studio.onrender.com/',
-    title: 'ForgeCrew · 一句话就够',
-    desc: '用一句话描述需求，由 5 名 AI 成员协作完成项目。',
-    detail: '把需求写成一句话，ForgeCrew 会拆给五名各有所长的 AI 成员：有人出方案、有人写代码、有人做设计、有人挑毛病、有人负责收尾。中间的思考过程全程可见，做完还能一键回看每一次分工。适合把一个模糊的念头快速变成能跑起来的东西。',
-    cover: '/assets/webhub/forgecrew.png'
+    title: 'ForgeCrew · 一句话做出来的东西',
+    desc: '说一句话想做什么，五个 AI 分工把它做出来。',
+    detail: 'ForgeCrew 是个 AI 小作坊：你把需求写成一句话，它就分给五名各有分工的成员 —— 有人拆需求、有人定标准、有人动手做、有人挑毛病、有人做最后收尾。中间每一步做了什么、怎么分的工，全程看得见；做完还能回看每一步。适合手里有个模糊念头、想快点变成一个能打开的东西的人 —— 不用会写代码，也不用先想清楚技术方案。',
+    shots: ['/assets/webhub/forgecrew-cover.jpg', '/assets/webhub/forgecrew-1.jpg', '/assets/webhub/forgecrew-2.jpg', '/assets/webhub/forgecrew-3.jpg']
   },
   {
     url: 'https://lightmaker.onrender.com',
-    title: 'Lumora · 以光创作',
-    desc: '光，是可以被创建的。选一道光，织出它的形态。',
-    detail: '选一道光，剩下的交给织机。Lumora 把光当成一种可编程的材料：可以调它的走向、粗细、颜色和散开的程度，织出来的形态会跟着一起变。成品可以导出成图片或视频，适合做封面、壁纸和片头。',
-    cover: '/assets/webhub/lightmaker.png'
+    title: 'Lumora · 用光画画',
+    desc: '选一道光，织出它的样子，能导出成图片或视频。',
+    detail: 'Lumora 把光当成一种能上手的材料。左边是黑底上的画面，右边是一排控制：光的走向、粗细、颜色、散开的程度都能调，织出来的形态跟着一起变。做封面、壁纸、片头都合适 —— 成果能直接导出成图片或视频。做的东西存在你自己浏览器里，不注册也能先玩起来。',
+    shots: ['/assets/webhub/lightmaker-cover.jpg', '/assets/webhub/lightmaker-1.jpg', '/assets/webhub/lightmaker-2.jpg', '/assets/webhub/lightmaker-3.jpg']
   },
   {
     url: 'https://windows11pro.onrender.com',
-    title: 'Windows 11',
-    desc: '基于网页的 Windows 11 桌面交互演示：开始菜单、应用列表、通知、天气、待办与登录界面。',
-    detail: '不用装系统，浏览器里就是一台 Windows 11：开始菜单、应用列表、通知中心、天气、待办、登录界面都能点。图标、窗口和动画按 Win11 的规范复刻，用来给不熟悉 Windows 的人做演示，或者当作练手桌面交互的样本。',
-    cover: '/assets/webhub/windows11pro.png'
+    title: 'Windows 11 · 浏览器里的桌面',
+    desc: '不用装系统，浏览器里就是一台能点的 Windows 11。',
+    detail: '这是一台装在网页里的 Windows 11：开始菜单、应用列表、通知中心、天气、待办、登录界面，点哪都有反应，图标、窗口和动画都按 Win11 的样子做的。给不熟悉 Windows 的人做演示很好用，也适合当练手桌面交互的样本 —— 打开网页就是，不用装任何东西。',
+    shots: ['/assets/webhub/windows11-cover.jpg', '/assets/webhub/windows11-1.jpg', '/assets/webhub/windows11-2.jpg', '/assets/webhub/windows11-3.jpg']
   },
   {
     url: 'https://chronogrid.onrender.com',
-    title: '时格 ChronoGrid · 计划库',
-    desc: '纵轴是日期，横轴是时间 —— 一张表铺满数月。',
-    detail: '时格把计划铺成一张时间网格：纵轴日期、横轴时间，一屏能排下好几个月。点「+」新建计划就直接进时间轴开始安排，周期、日程、分类、颜色都能配，冲突和负荷会自动统计出来。计划存在自己浏览器里，随时能导出成 Word、Excel、ics 或 json 备份，也能导出到手机日历。',
-    cover: '/assets/webhub/chronogrid.png'
+    title: '时格 ChronoGrid · 把计划铺成一张表',
+    desc: '纵轴是日期、横轴是时间，一屏排下好几个月。',
+    detail: '时格把计划铺成一张时间网格：纵轴是日期、横轴是时间，一屏能排下好几个月。点「+」新建计划就直接跳到时间轴上开始安排 —— 周期、日程、分类、颜色都能配，哪里撞车、哪里太满会自动统计出来。计划存在自己的浏览器里，随时能导出成 Word、Excel、ics 或 json 备份，也能发到手机日历上。',
+    shots: ['/assets/webhub/chronogrid-cover.jpg', '/assets/webhub/chronogrid-1.jpg', '/assets/webhub/chronogrid-2.jpg', '/assets/webhub/chronogrid-3.jpg']
   }
 ];
 
-// 种子按 URL 补齐 —— 已存在就对齐（文案、封面由种子唯一管），
-// 作者记成 Jack —— 卡片上显示「VVeChat官方」。
+// 图集：JSON 数组，第一张是封面。存坏了就当没有图。
+function parseShots(v) {
+  try {
+    const a = JSON.parse(String(v || '[]'));
+    return Array.isArray(a) ? a.filter(x => typeof x === 'string' && x) : [];
+  } catch (_) { return []; }
+}
+
+// 种子按 URL 对齐 —— 已存在就整条覆盖（文案、图集由种子唯一管），
+// 作者记成 Jack —— 条目上显示「VVeChat官方」。
 function seedWebHub() {
   const jack = db.prepare('SELECT id FROM users WHERE username = ?').get(ADMIN_USERNAME);
   if (!jack) return;
   const has = db.prepare('SELECT id FROM webhub_items WHERE url = ?');
   const ins = db.prepare(
-    'INSERT INTO webhub_items (user_id, url, title, desc, cover, detail, official, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)'
+    'INSERT INTO webhub_items (user_id, url, title, desc, cover, detail, shots, official, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)'
   );
   const upd = db.prepare(
-    'UPDATE webhub_items SET title = ?, desc = ?, detail = ?, cover = ? WHERE url = ?'
+    'UPDATE webhub_items SET title = ?, desc = ?, detail = ?, cover = ?, shots = ? WHERE url = ?'
   );
   for (const s of WEBHUB_SEED) {
-    // 对齐而不是跳过 —— 重新截的封面图、改过的描述要真的生效。
+    const shots = JSON.stringify(s.shots || []);
+    // 对齐而不是跳过 —— 重新截的图、改过的描述要真的生效。
     if (has.get(s.url)) {
-      upd.run(s.title, s.desc, s.detail || '', s.cover, s.url);
+      upd.run(s.title, s.desc, s.detail || '', (s.shots || [])[0] || '', shots, s.url);
       continue;
     }
-    ins.run(jack.id, s.url, s.title, s.desc, s.cover, s.detail || '', now());
+    ins.run(jack.id, s.url, s.title, s.desc, (s.shots || [])[0] || '', s.detail || '', shots, now());
+  }
+  // 旧版官方条目（改了网址的那些）清掉 —— 只清官方标记的，不碰用户发的。
+  const urls = WEBHUB_SEED.map(s => s.url);
+  for (const r of db.prepare('SELECT id, url FROM webhub_items WHERE official = 1').all()) {
+    if (urls.indexOf(r.url) < 0) db.prepare('DELETE FROM webhub_items WHERE id = ?').run(r.id);
   }
 }
 
-// 三条官方条目：按 URL 补齐，部署多少次都在。
+// 官方条目：按 URL 对齐，部署多少次都在。
 try {
   seedWebHub();
 } catch (e) {
   console.error('[VVeChat] webhub seed failed:', e.message);
 }
 
-// 封面图：种子走仓库里的静态文件，用户上传的走 /api/files/:id。
+// 封面走仓库里的静态文件，用户上传的走 /api/files/:id。
 // 两种都用 <img src> 直接显示，所以这里原样透传。
 function packWebHub(row) {
+  const shots = parseShots(row.shots);
+  const cover = shots[0] || row.cover || '';
   return {
     id: row.id,
     url: row.url,
     title: row.title,
     desc: row.desc,
     detail: row.detail || '',
-    cover: row.cover,
+    cover: cover,
+    shots: shots.length ? shots : (cover ? [cover] : []),
     official: !!row.official,
     created_at: row.created_at,
     user: {
@@ -1599,37 +1620,119 @@ app.get('/api/webhub', authRequired, (req, res) => {
   res.json({ items: rows.map(packWebHub) });
 });
 
-// 发一条：网址 + 说明 + 一张封面图（图可以是 base64，存进库里）
+// 一张图存进 uploads 目录 —— 封面和图集走同一条路。
+// 返回 '/api/files/<id>'。webhub 的截图是公开内容：登录的人都能看，
+// 但只有作者（管理员也行）能改 —— 那是权限的边界。
+// shortcut: 单张上限 2MB —— 超过就让人先压一压。
+function saveWebHubImage(src, ownerId) {
+  const s = String(src || '').trim();
+  if (!s) return { error: '选一张封面图吧' };
+  if (s.startsWith('data:')) {
+    const m = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(s);
+    if (!m) return { error: '只收图片' };
+    const mime = m[1].toLowerCase();
+    const buf = Buffer.from(m[2], 'base64');
+    if (!buf.length) return { error: '图片是空的' };
+    if (buf.length > 2 * 1024 * 1024) return { error: '图片太大（>2MB）', code: 413 };
+    const ext = mime === 'image/png' ? '.png' : mime === 'image/gif' ? '.gif' : mime === 'image/webp' ? '.webp' : '.jpg';
+    const id = crypto.randomUUID();
+    const rel = id + ext;
+    try { fs.writeFileSync(path.join(UPLOAD_DIR, rel), buf); }
+    catch (e) { return { error: '保存图片失败', code: 500 }; }
+    db.prepare(
+      'INSERT INTO files (id, owner_id, name, mime, size, path, conv_type, conv_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(id, ownerId, 'webhub' + ext, mime, buf.length, rel, 'webhub', '', now());
+    return { url: '/api/files/' + id };
+  }
+  // 已经传过的文件 —— 只认自己传的
+  const f = db.prepare('SELECT id, mime, owner_id FROM files WHERE id = ?').get(s);
+  if (f && Number(f.owner_id) === Number(ownerId) && String(f.mime || '').startsWith('image/')) {
+    return { url: '/api/files/' + f.id };
+  }
+  return { error: '只收图片' };
+}
+
+// 把一张用掉的图从磁盘上清掉（省地方）
+function dropWebHubFile(url) {
+  const id = String(url || '').replace('/api/files/', '');
+  if (!id || id.indexOf('/') >= 0) return;
+  const f = db.prepare("SELECT id, path FROM files WHERE id = ? AND conv_type = 'webhub'").get(id);
+  if (!f) return;
+  try { fs.unlinkSync(path.join(UPLOAD_DIR, path.basename(f.path))); } catch (_) {}
+  db.prepare('DELETE FROM files WHERE id = ?').run(f.id);
+}
+
+// 发一条：网址 + 一句说明 + 截图（图集最多 9 张，第一张是封面）
 app.post('/api/webhub', rateLimit('write'), authRequired, (req, res) => {
-  const url = String((req.body || {}).url || '').trim();
-  let title = String((req.body || {}).title || '').trim().slice(0, 60);
-  const desc = String((req.body || {}).desc || '').trim().slice(0, 200);
-  // 「更多描述」—— 卡片翻面以后才看得到的那段字。
-  const detail = String((req.body || {}).detail || '').trim().slice(0, 2000);
-  let cover = String((req.body || {}).cover || '').trim();
-  if (!/^https?:\/\//i.test(url)) return res.status(400).json({ error: '网址要写成 https:// 开头' });
+  const body = req.body || {};
+  const url = String(body.url || '').trim();
+  let title = String(body.title || '').trim().slice(0, 60);
+  const desc = String(body.desc || '').trim().slice(0, 200);
+  // 「更多描述」—— 详情层里才看得到的那段字。
+  const detail = String(body.detail || '').trim().slice(0, 2000);
+  // 图集：最多 9 张（含封面）。老客户端只发 cover —— 也当第一张算。
+  let raw = Array.isArray(body.shots) ? body.shots : [];
+  if (!raw.length && body.cover) raw = [body.cover];
+  if (raw.length > WEBHUB_MAX_SHOTS) return res.status(400).json({ error: '截图最多 9 张' });
+  if (!/^https?:\/\//i.test(url)) return res.status(400).json({ error: '网址得能打开（要写成 https:// 开头）' });
   if (url.length > 500) return res.status(400).json({ error: '网址太长了' });
   if (!desc) return res.status(400).json({ error: '写一句说明吧' });
-  // 没写标题就用域名顶上 —— 卡片上总得有个名字。
+  if (!raw.length) return res.status(400).json({ error: '选一张封面图吧' });
+  // 没写标题就用域名顶上 —— 列表上总得有个名字。
   if (!title) { try { title = new URL(url).hostname.replace(/^www\./, '').slice(0, 60); } catch (_) {} }
-  // 封面图：data URL 直接存库（最多 3MB），也接受已经上传好的文件 id。
-  if (cover.startsWith('data:image/')) {
-    if (cover.length > 3 * 1024 * 1024) return res.status(413).json({ error: '图片太大（>2MB）' });
-  } else if (cover) {
-    const f = db.prepare('SELECT id FROM files WHERE id = ?').get(cover);
-    if (!f) return res.status(400).json({ error: '图片不存在' });
-    cover = '/api/files/' + f.id;
-  } else {
-    cover = '';
+  // 图先落盘 —— 封面和图集同一条路。
+  const shots = [];
+  for (const s of raw) {
+    const one = saveWebHubImage(s, req.user.id);
+    if (one.error) {
+      shots.forEach(dropWebHubFile);
+      return res.status(one.code || 400).json({ error: one.error });
+    }
+    shots.push(one.url);
   }
   const info = db.prepare(
-    'INSERT INTO webhub_items (user_id, url, title, desc, cover, detail, official, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
-  ).run(req.user.id, url, title, desc, cover, detail, now());
+    'INSERT INTO webhub_items (user_id, url, title, desc, cover, detail, shots, official, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)'
+  ).run(req.user.id, url, title, desc, shots[0] || '', detail, JSON.stringify(shots), now());
   const row = db.prepare(
     'SELECT w.*, u.username, u.avatar, u.avatar_emoji, u.avatar_color ' +
     'FROM webhub_items w JOIN users u ON u.id = w.user_id WHERE w.id = ?'
   ).get(info.lastInsertRowid);
   res.json({ ok: true, item: packWebHub(row) });
+});
+
+// 补一张图：只有作者（管理员也行）能改。
+app.post('/api/webhub/:id/shots', rateLimit('write'), authRequired, (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT * FROM webhub_items WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: '这条不存在' });
+  if (Number(row.user_id) !== Number(req.user.id) && !isAdmin(req.user)) {
+    return res.status(403).json({ error: '只能改自己发的' });
+  }
+  const shots = parseShots(row.shots);
+  if (shots.length >= WEBHUB_MAX_SHOTS) return res.status(400).json({ error: '截图最多 9 张' });
+  const one = saveWebHubImage((req.body || {}).image, req.user.id);
+  if (one.error) return res.status(one.code || 400).json({ error: one.error });
+  shots.push(one.url);
+  db.prepare('UPDATE webhub_items SET shots = ?, cover = ? WHERE id = ?')
+    .run(JSON.stringify(shots), shots[0] || '', id);
+  res.json({ ok: true, shots: shots });
+});
+
+// 删一张图（含封面那张 —— 删掉以后下一张顶上来）。
+app.delete('/api/webhub/:id/shots/:idx', rateLimit('write'), authRequired, (req, res) => {
+  const id = Number(req.params.id);
+  const idx = Number(req.params.idx);
+  const row = db.prepare('SELECT * FROM webhub_items WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: '这条不存在' });
+  if (Number(row.user_id) !== Number(req.user.id) && !isAdmin(req.user)) {
+    return res.status(403).json({ error: '只能改自己发的' });
+  }
+  const shots = parseShots(row.shots);
+  if (!(idx >= 0 && idx < shots.length)) return res.status(404).json({ error: '这张图不存在' });
+  dropWebHubFile(shots.splice(idx, 1)[0]);
+  db.prepare('UPDATE webhub_items SET shots = ?, cover = ? WHERE id = ?')
+    .run(JSON.stringify(shots), shots[0] || '', id);
+  res.json({ ok: true, shots: shots });
 });
 
 // 删一条：自己的，或者管理员（管理员顺手清场也用得上）
@@ -1640,6 +1743,7 @@ app.delete('/api/webhub/:id', rateLimit('write'), authRequired, (req, res) => {
   if (Number(row.user_id) !== Number(req.user.id) && !isAdmin(req.user)) {
     return res.status(403).json({ error: '只能删自己发的' });
   }
+  parseShots(row.shots).forEach(dropWebHubFile);
   db.prepare('DELETE FROM webhub_items WHERE id = ?').run(id);
   res.json({ ok: true });
 });
@@ -4396,6 +4500,9 @@ function safeFileName(name) {
 function canAccessFile(user, file) {
   if (!user || !file) return false;
   if (file.owner_id === user.id) return true;
+  // WebHub 的截图是公开内容 —— 谁登录了都能看。
+  // 改它还是只有作者/管理员（见 /api/webhub/:id/shots）。
+  if (file.conv_type === 'webhub') return true;
   if (file.conv_type === 'group') {
     return !!db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').get(file.conv_id, user.id);
   }

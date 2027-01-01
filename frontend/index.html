@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20270101a" />
+  <link rel="stylesheet" href="style.css?v=20270101b" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
-  <link rel="stylesheet" href="glass.css?v=20270101a" />
+  <link rel="stylesheet" href="glass.css?v=20270101b" />
   <!-- HIG 层：磨砂玻璃的材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
-  <link rel="stylesheet" href="hig.css?v=20270101a" />
-  <link rel="stylesheet" href="neumo.css?v=20270101a" />
+  <link rel="stylesheet" href="hig.css?v=20270101b" />
+  <link rel="stylesheet" href="neumo.css?v=20270101b" />
   <!-- Favicon：M 气泡标识。
        路径放根目录而不是 /assets/ —— Safari / 微信 / App WebView 会直接
        请求 /favicon.ico，放在 assets/ 下那个请求会 404，浏览器就沿用旧图标。
@@ -972,7 +972,8 @@
     </div>
   </div>
 
-  <!-- MODAL: WebHub — 发布一条（网址 + 一句说明 + 一张封面图） -->
+
+  <!-- MODAL: WebHub — 发布一条（网址 + 一句说明 + 截图，第一张是封面） -->
   <div class="modal hidden" id="modal-webhub" role="dialog">
     <div class="modal-mask"></div>
     <div class="modal-card modal-card-sm">
@@ -989,30 +990,25 @@
           <span class="field-label" data-i18n="webhub_desc">一句说明</span>
           <textarea id="webhub-desc" rows="3" maxlength="200" data-i18n-ph="webhub_desc_ph" placeholder="这个网站是做什么的？"></textarea>
         </label>
-        <label class="field">
-          <span class="field-label" data-i18n="webhub_detail">更多描述</span>
-          <textarea id="webhub-detail-input" rows="4" maxlength="2000" data-i18n-ph="webhub_detail_ph" placeholder="展开卡片后会看到这段文字"></textarea>
-        </label>
         <div class="field">
-          <span class="field-label" data-i18n="webhub_cover">封面图</span>
-          <input id="webhub-file" type="file" accept="image/*" class="hidden" />
-          <button type="button" class="webhub-pick" id="webhub-pick" data-i18n="webhub_pick">选一张图</button>
-          <div class="webhub-preview hidden" id="webhub-preview">
-            <img id="webhub-preview-img" alt="" />
-            <button type="button" class="webhub-preview-x" id="webhub-preview-x" aria-label="remove">×</button>
-          </div>
+          <span class="field-label" data-i18n="webhub_cover">截图</span>
+          <input id="webhub-file" type="file" accept="image/*" multiple class="hidden" />
+          <button type="button" class="webhub-pick" id="webhub-pick" data-i18n="webhub_pick">选截图（可以多选）</button>
+          <div class="webhub-hint" data-i18n="webhub_shots_hint">最多 9 张 · 挑一张当封面</div>
+          <div class="webhub-preview hidden" id="webhub-preview"></div>
         </div>
         <div class="modal-msg" id="webhub-msg"></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" data-close="modal-webhub" data-i18n="cancel">取消</button>
+          <button type="button" class="btn btn-ghost" id="webhub-set-cover" data-i18n="webhub_set_cover">设为封面</button>
           <button type="button" class="btn btn-primary" id="webhub-submit" data-i18n="webhub_submit">发布</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- WebHub 卡片详情：点一下卡片就翻过来看全文。
-       只有封面那一张图，按原图比例显示（object-fit: contain），不裁。 -->
+  <!-- WebHub 条目详情：点一下条目就进来。
+       上面是图集（最多 9 张，第一张是封面），左右箭头翻看，下面是缩略图条。 -->
   <div class="webhub-detail" id="webhub-detail" role="dialog" aria-modal="true" hidden>
     <div class="webhub-detail-panel" id="webhub-detail-panel">
       <button type="button" class="webhub-detail-close" id="webhub-detail-close" data-i18n-aria="close">
@@ -1021,13 +1017,20 @@
         </svg>
       </button>
       <div class="webhub-detail-media" id="webhub-detail-media">
+        <button type="button" class="webhub-gallery-nav webhub-gallery-prev" id="webhub-gallery-prev" data-i18n-aria="webhub_prev" aria-label="prev">‹</button>
         <img id="webhub-detail-img" alt="" />
+        <button type="button" class="webhub-gallery-nav webhub-gallery-next" id="webhub-gallery-next" data-i18n-aria="webhub_next" aria-label="next">›</button>
       </div>
+      <div class="webhub-gallery-strip hidden" id="webhub-gallery-strip"></div>
       <div class="webhub-detail-body">
         <div class="webhub-detail-author" id="webhub-detail-author"></div>
         <h3 class="webhub-detail-title" id="webhub-detail-title"></h3>
         <p class="webhub-detail-desc" id="webhub-detail-desc"></p>
         <div class="webhub-detail-more" id="webhub-detail-more"></div>
+        <div class="webhub-detail-tools" id="webhub-detail-tools" hidden>
+          <input id="webhub-shot-file" type="file" accept="image/*" class="hidden" />
+          <button type="button" class="webhub-addshot" id="webhub-addshot" data-i18n="webhub_add_shot">加一张图</button>
+        </div>
         <a class="webhub-detail-open" id="webhub-detail-open" target="_blank" rel="noopener noreferrer" data-i18n="webhub_open_site">打开网站</a>
       </div>
     </div>
@@ -1241,7 +1244,7 @@
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20270101a'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20270101b'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -1263,6 +1266,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20270101a"></script>
+  <script src="app.js?v=20270101b"></script>
 </body>
 </html>

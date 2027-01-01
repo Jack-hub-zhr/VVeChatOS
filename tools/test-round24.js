@@ -1,14 +1,19 @@
 #!/usr/bin/env node
-/* 第 24 轮自检 —— WebHub 翻面详情 / 移动端折叠菜单 / 新拟态 /
-   20 天清理 / 本地缓存 / JackyBot 翻译 / 制作标签 / 说明弹窗
+/* 第 24 轮自检 —— WebHub 列表行 / 图集 / 封面自选 / 移动端折叠菜单 /
+   新拟态 / 20 天清理 / 本地缓存 / JackyBot 翻译 / 制作标签 / 说明弹窗
    ------------------------------------------------------------
    跑法：BASE=https://vvechat.onrender.com node tools/test-round24.js
-   期望 18 项左右全过。 */
+   期望 26 项左右全过。 */
 'use strict';
 
 const assert = require('assert');
 const fs = require('fs');
+const path = require('path');
 const { launch, connect, sleep } = require('./cdp.js');
+
+// 发布弹窗要用的截图（CDP 没法直接给 file input 赋值，只能塞真的文件进去）
+const SHOT_PNG = path.join(__dirname, '..', 'frontend', 'assets', 'webhub', 'forgecrew-1.jpg');
+const SHOT_PNG2 = path.join(__dirname, '..', 'frontend', 'assets', 'webhub', 'forgecrew-2.jpg');
 
 const BASE = process.env.BASE || 'http://127.0.0.1:3000';
 const SHOTS = process.env.SHOTS || '/workspace/shots/round24';
@@ -28,6 +33,9 @@ async function api(p, opts = {}) {
   return { status: r.status, data: d };
 }
 const jb = o => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
+// 1×1 的 png —— 发布图集时拿来当截图
+const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+let myItemId = 0;
 const jh = (t) => ({ headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t } });
 
 async function main() {
@@ -72,6 +80,52 @@ async function main() {
     assert.ok(items.some(i => (i.detail || '').length > 20), 'detail 是空的');
   });
 
+  await step('官方条目带图集：shots 第一张就是封面', async () => {
+    const r = await api('/api/webhub', jh(token));
+    const off = (r.data.items || []).find(i => i.official);
+    assert.ok(off, '没有官方条目');
+    assert.ok(Array.isArray(off.shots), '条目里没有 shots 字段');
+    assert.ok(off.shots.length >= 2, '官方条目图集太少了：' + off.shots.length);
+    assert.equal(off.shots[0], off.cover, '第一张不是封面');
+    assert.ok(String(off.shots[0]).indexOf('/assets/webhub/') === 0, '官方图不是仓库里的静态文件：' + off.shots[0]);
+  });
+
+  await step('发一条带图集的：图进 uploads 目录，第一张是封面', async () => {
+    const r = await api('/api/webhub', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ url: 'https://example.com/r24-shots', desc: '第24轮自检的图集条目', shots: [PNG1, PNG1] }) });
+    assert.equal(r.status, 200, '发布失败：' + JSON.stringify(r.data));
+    const it = r.data.item;
+    assert.equal(it.shots.length, 2, '图集张数不对：' + it.shots.length);
+    assert.equal(it.cover, it.shots[0], '第一张不是封面');
+    assert.ok(String(it.cover).indexOf('/api/files/') === 0, '图没进 uploads 目录：' + it.cover);
+    myItemId = it.id;
+  });
+
+  await step('图集最多 9 张：多传的挡下来', async () => {
+    const r = await api('/api/webhub', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ url: 'https://example.com/r24-many', desc: '太多了', shots: new Array(10).fill(PNG1) }) });
+    assert.equal(r.status, 400, 'HTTP ' + r.status);
+    assert.equal(r.data && r.data.error, '截图最多 9 张', '提示不对：' + JSON.stringify(r.data));
+  });
+
+  await step('图集只有作者（管理员）能改：别人补图/删图都是 403', async () => {
+    const B = 'r24b' + SUF;
+    await api('/api/register', jb({ username: B, password: PASS }));
+    const lb = await api('/api/login', jb({ username: B, password: PASS }));
+    const tb = lb.data && lb.data.token;
+    assert.ok(tb, '第二个账号登录不了');
+    const add = await api('/api/webhub/' + myItemId + '/shots', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tb }, body: JSON.stringify({ image: PNG1 }) });
+    assert.equal(add.status, 403, '别人补图居然过了：' + add.status);
+    const del = await api('/api/webhub/' + myItemId + '/shots/0', { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + tb } });
+    assert.equal(del.status, 403, '别人删图居然过了：' + del.status);
+    // 作者自己可以
+    const mine = await api('/api/webhub/' + myItemId + '/shots', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ image: PNG1 }) });
+    assert.equal(mine.status, 200, '作者补图被挡了：' + JSON.stringify(mine.data));
+    assert.equal(mine.data.shots.length, 3, '补完还是 3 张：' + mine.data.shots.length);
+    const gone = await api('/api/webhub/' + myItemId + '/shots/0', { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + token } });
+    assert.equal(gone.status, 200, '作者删图被挡了：' + JSON.stringify(gone.data));
+    assert.equal(gone.data.shots.length, 2, '删完不是 2 张：' + gone.data.shots.length);
+    assert.equal(gone.data.shots[0], mine.data.shots[1], '删掉封面以后下一张没顶上来');
+  });
+
   console.log('\n[1] 浏览器端');
   const { proc, wsUrl } = await launch({ width: 1440, height: 900 });
   const { send, close } = await connect(wsUrl);
@@ -88,7 +142,7 @@ async function main() {
   // 刚部署完的实例还在冷启动，不等就会误判成「一张卡片都没有」。
   const waitCards = async (min = 1) => {
     for (let i = 0; i < 30; i++) {
-      const n = await ev("document.querySelectorAll('.webhub-card').length");
+      const n = await ev("document.querySelectorAll('.webhub-row').length");
       if (n >= min) return n;
       await sleep(1000);
     }
@@ -105,14 +159,14 @@ async function main() {
   await send('Page.reload'); await sleep(4500);
   await ev("(()=>{document.querySelectorAll('.modal').forEach(m=>m.classList.add('hidden')); return 1})()");
 
-  await step('进 WebHub，卡片带红色「制作」小字', async () => {
+  await step('进 WebHub，每条带红色「制作」小字', async () => {
     await ev("(()=>{const b=document.querySelector('.side-nav-item[data-pane=webhub]'); if(b) b.click(); return 1})()");
     await sleep(2000);
     await waitCards(4);
-    const s = await ev("(()=>{const c=[...document.querySelectorAll('.webhub-card')]; return {n:c.length, made:c.map(x=>{const m=x.querySelector('.webhub-made'); return m?{txt:m.textContent, size:getComputedStyle(m).fontSize, color:getComputedStyle(m).color}:null;})};})()");
-    assert.ok(s.n >= 4, '卡片数不对：' + s.n);
+    const s = await ev("(()=>{const c=[...document.querySelectorAll('.webhub-row')]; return {n:c.length, made:c.map(x=>{const m=x.querySelector('.webhub-made'); return m?{txt:m.textContent, size:getComputedStyle(m).fontSize, color:getComputedStyle(m).color}:null;})};})()");
+    assert.ok(s.n >= 4, '条目数不对：' + s.n);
     for (const m of s.made) {
-      assert.ok(m, '有卡片没有「制作」标签');
+      assert.ok(m, '有条目没有「制作」标签');
       assert.equal(m.txt, '制作', '「制作」文字不对：' + m.txt);
     }
     const base = await ev("getComputedStyle(document.querySelector('.webhub-author, .webhub-official')).fontSize");
@@ -120,10 +174,10 @@ async function main() {
     assert.ok(small < parseFloat(base), '「制作」字号没有比发布者小：' + small + ' vs ' + base);
   });
 
-  await step('点卡片：翻面动画 + 详情层打开', async () => {
+  await step('点条目：详情层打开（封面按原图比例）', async () => {
     const before = await ev("document.querySelector('#webhub-detail').hidden");
     assert.equal(before, true, '详情层一开始是开着的');
-    await ev("(()=>{const c=document.querySelector('.webhub-card'); c.click(); return 1})()");
+    await ev("(()=>{const c=document.querySelector('.webhub-row'); c.click(); return 1})()");
     await sleep(900);
     const s = await ev("(()=>{const d=document.querySelector('#webhub-detail'); const p=document.querySelector('#webhub-detail-panel'); const img=document.querySelector('#webhub-detail-img'); return {hidden:d.hidden, open:d.classList.contains('open'), title:(document.querySelector('#webhub-detail-title')||{}).textContent||'', more:(document.querySelector('#webhub-detail-more')||{}).textContent||'', fit:img?getComputedStyle(img).objectFit:'', tf:p?getComputedStyle(p).transform:''};})()");
     assert.equal(s.hidden, false, '详情层没打开');
@@ -134,12 +188,101 @@ async function main() {
     await shot('01-webhub-detail');
   });
 
+  await step('列表是 GitHub 那种一行一条：行间有分隔线', async () => {
+    const s = await ev("(()=>{const rows=[...document.querySelectorAll('.webhub-row')]; const cs=rows.map(r=>{const c=getComputedStyle(r); return {b:c.borderBottomWidth, t:Math.round(r.getBoundingClientRect().top), h:Math.round(r.getBoundingClientRect().height)};}); return {n:rows.length, cs:cs.slice(0,4)};})()");
+    assert.ok(s.n >= 4, '条目太少：' + s.n);
+    for (const c of s.cs) {
+      assert.ok(parseFloat(c.b) >= 1, '行之间没有 1px 分隔线：' + JSON.stringify(c));
+    }
+    // 一行一条 —— 每条的行首都比上一条低
+    for (let i = 1; i < s.cs.length; i++) {
+      assert.ok(s.cs[i].t > s.cs[i-1].t, '条目不是一行一条（上下排的）：' + JSON.stringify(s.cs));
+    }
+  });
+
+  await step('标题是 GitHub 的链接蓝 + 粗体', async () => {
+    const s = await ev("(()=>{const t=document.querySelector('.webhub-card-title'); if(!t) return null; const c=getComputedStyle(t); return {color:c.color, weight:c.fontWeight, size:c.fontSize};})()");
+    assert.ok(s, '没有标题');
+    assert.equal(s.color, 'rgb(9, 105, 218)', '标题不是 GitHub 蓝 #0969da：' + s.color);
+    assert.ok(Number(s.weight) >= 600, '标题不粗：' + s.weight);
+  });
+
+  await step('缩略图 56×56、圆角 8px', async () => {
+    const s = await ev("(()=>{const t=document.querySelector('.webhub-thumb'); if(!t) return null; const c=getComputedStyle(t); const img=t.querySelector('img'); return {w:c.width, h:c.height, r:c.borderRadius, fit:img?getComputedStyle(img).objectFit:''};})()");
+    assert.ok(s, '没有缩略图');
+    assert.equal(s.w, '56px', '缩略图宽度不对：' + s.w);
+    assert.equal(s.h, '56px', '缩略图高度不对：' + s.h);
+    assert.equal(s.r, '8px', '圆角不对：' + s.r);
+    assert.equal(s.fit, 'cover', '缩略图不是自动裁：' + s.fit);
+  });
+
+  await step('官方徽标是低调的小标签（描边，不是实心药丸）', async () => {
+    const s = await ev("(()=>{const b=document.querySelector('.webhub-official'); if(!b) return null; const c=getComputedStyle(b); return {txt:b.textContent.trim(), border:c.borderTopWidth, bg:c.backgroundColor, radius:c.borderRadius};})()");
+    assert.ok(s, '没有官方徽标');
+    assert.equal(s.txt, 'VVeChat官方', '徽标文字不对：' + s.txt);
+    assert.ok(parseFloat(s.border) >= 1, '徽标没有描边：' + JSON.stringify(s));
+    // 低调 = 半透明底或中性色，不是实心彩色药丸
+    const m = /rgba?\(([^)]+)\)/.exec(s.bg);
+    const p = m ? m[1].split(',').map(x => parseFloat(x)) : [];
+    const solid = p.length === 3 || (p.length === 4 && p[3] >= 0.9);
+    const neutral = p.length >= 3 && p[0] === p[1] && p[1] === p[2];
+    assert.ok(neutral || !solid, '徽标是实心药丸：' + s.bg);
+  });
+
+  await step('详情里能翻看图集（左右箭头 + 缩略图条）', async () => {
+    const s = await ev("(()=>{const strip=document.querySelector('#webhub-gallery-strip'); const shots=strip?[...strip.querySelectorAll('.webhub-shot')]:[]; return {n:shots.length, prev:!!document.querySelector('#webhub-gallery-prev'), next:!!document.querySelector('#webhub-gallery-next'), on:shots.filter(x=>x.classList.contains('is-on')).length, src:(document.querySelector('#webhub-detail-img')||{}).src||''};})()");
+    assert.ok(s.n >= 2, '官方条目应该有两张以上图：' + s.n);
+    assert.ok(s.prev && s.next, '没有左右箭头');
+    assert.equal(s.on, 1, '选中的缩略图不只一个');
+    // 点下一张 → 主图要换
+    const first = s.src;
+    await ev("(()=>{const b=document.querySelector('#webhub-gallery-next'); b.click(); return 1})()");
+    await sleep(500);
+    const after = await ev("(document.querySelector('#webhub-detail-img')||{}).src||''");
+    assert.notEqual(after, first, '点了下一张，主图没换');
+    await shot('01b-webhub-gallery');
+    await ev("(()=>{const b=document.querySelector('#webhub-gallery-prev'); b.click(); return 1})()");
+    await sleep(400);
+  });
+
   await step('ESC 关掉详情层', async () => {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(700);
     const s = await ev("document.querySelector('#webhub-detail').hidden");
     assert.equal(s, true, 'ESC 没关上');
+  });
+
+  await step('发布弹窗只有网址、说明、截图三样（没有源码字段）', async () => {
+    await ev("(()=>{const b=document.querySelector('#webhub-add'); if(b) b.click(); return 1})()");
+    await sleep(900);
+    const s = await ev("(()=>{const f=document.querySelector('#webhub-file'); return {open:!document.querySelector('#modal-webhub').classList.contains('hidden'), url:!!document.querySelector('#webhub-url'), desc:!!document.querySelector('#webhub-desc'), file:!!f, multi:f?f.multiple:false, detail:!!document.querySelector('#webhub-detail-input'), setcover:!!document.querySelector('#webhub-set-cover')};})()");
+    assert.ok(s.open, '发布窗口没打开');
+    assert.ok(s.url && s.desc && s.file, '发布窗口缺字段：' + JSON.stringify(s));
+    assert.ok(s.multi, '截图不能一次多选');
+    assert.equal(s.detail, false, '发布窗口里还有「更多描述」字段');
+    assert.ok(s.setcover, '没有「设为封面」');
+    await shot('01c-webhub-publish');
+  });
+
+  await step('一次选多张截图，自己挑一张当封面', async () => {
+    await send('DOM.enable');
+    const doc = await send('DOM.getDocument', { depth: -1 });
+    const node = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#webhub-file' });
+    await send('DOM.setFileInputFiles', { files: [SHOT_PNG, SHOT_PNG2], nodeId: node.nodeId });
+    await sleep(2500);
+    let s = await ev("(()=>{const box=document.querySelector('#webhub-preview'); const picks=box?[...box.querySelectorAll('.webhub-pick')]:[]; return {n:picks.length, tag:box?(box.querySelector('.webhub-cover-tag')||{}).textContent||'':'', sel:picks.map(p=>p.classList.contains('is-sel'))};})()");
+    assert.equal(s.n, 2, '预览里不是两张：' + s.n);
+    assert.equal(s.tag, '封面', '第一张没标成封面：' + s.tag);
+    // 选第二张，按「设为封面」
+    await ev("(()=>{const p=document.querySelectorAll('#webhub-preview .webhub-pick')[1]; if(p) p.click(); return 1})()");
+    await sleep(400);
+    await ev("(()=>{const b=document.querySelector('#webhub-set-cover'); if(b) b.click(); return 1})()");
+    await sleep(500);
+    s = await ev("(()=>{const box=document.querySelector('#webhub-preview'); const picks=box?[...box.querySelectorAll('.webhub-pick')]:[]; return {tag:box?(box.querySelector('.webhub-cover-tag')||{}).textContent||'':'', first:picks[0]?picks[0].querySelector('img').src.slice(0,24):''};})()");
+    assert.equal(s.tag, '封面', '换封面后没有封面标记');
+    await shot('01d-webhub-pick');
+    await ev("(()=>{document.querySelectorAll('.modal').forEach(m=>m.classList.add('hidden')); return 1})()");
   });
 
   console.log('\n[2] 移动端');
@@ -175,17 +318,18 @@ async function main() {
     assert.ok(s, '没切到 WebHub');
   });
 
-  await step('WebHub 一排一个', async () => {
+  await step('WebHub 一行一条（手机上也是）', async () => {
     const cnt = await waitCards(4);
-    assert.ok(cnt >= 4, '卡片没加载出来：' + cnt);
-    const s = await ev("(()=>{const g=document.querySelector('#webhub-grid'); const cs=getComputedStyle(g); const tops=[...document.querySelectorAll('.webhub-card')].map(x=>Math.round(x.getBoundingClientRect().top)); const first=tops.filter(t=>t===tops[0]); return {cols:cs.gridTemplateColumns, firstRow:first.length, n:tops.length};})()");
-    assert.equal(String(s.cols).split(' ').length, 1, '不是一列：' + s.cols);
+    assert.ok(cnt >= 4, '条目没加载出来：' + cnt);
+    const s = await ev("(()=>{const rows=[...document.querySelectorAll('.webhub-row')]; const tops=rows.map(x=>Math.round(x.getBoundingClientRect().top)); const first=tops.filter(t=>t===tops[0]); const thumb=rows[0]&&rows[0].querySelector('.webhub-thumb'); const meta=rows[0]&&rows[0].querySelector('.webhub-meta'); return {firstRow:first.length, n:tops.length, thumb:thumb?getComputedStyle(thumb).width:'', metaTop:meta?Math.round(meta.getBoundingClientRect().top):0, rowTop:rows[0]?Math.round(rows[0].getBoundingClientRect().top):0};})()");
     assert.equal(s.firstRow, 1, '第一行不止一个：' + s.firstRow);
+    assert.equal(s.thumb, '44px', '手机端缩略图不是 44px：' + s.thumb);
+    assert.ok(s.metaTop > s.rowTop, '元数据没有折到标题下面：' + s.metaTop + ' vs ' + s.rowTop);
   });
 
-  await step('点卡片占满全屏 + 翻面动画', async () => {
+  await step('点条目占满全屏 + 翻面动画', async () => {
     await waitCards(1);
-    await ev("(()=>{const c=document.querySelector('.webhub-card'); if(c) c.click(); return 1})()");
+    await ev("(()=>{const c=document.querySelector('.webhub-row'); if(c) c.click(); return 1})()");
     await sleep(900);
     const s = await ev("(()=>{const d=document.querySelector('#webhub-detail'); const p=document.querySelector('#webhub-detail-panel'); const r=p.getBoundingClientRect(); return {hidden:d.hidden, w:Math.round(r.width), vw:window.innerWidth, rad:getComputedStyle(p).borderRadius};})()");
     assert.equal(s.hidden, false, '详情没打开');
@@ -210,7 +354,7 @@ async function main() {
     let after = null;
     for (let i = 0; i < 45; i++) {
       await sleep(1000);
-      after = await ev("(()=>{const b=document.querySelector('.jb-translate'); const body=document.querySelector('.webhub-card-body'); return {label:b?(b.textContent||'').trim():'', text:(body&&body.textContent)||''};})()");
+      after = await ev("(()=>{const b=document.querySelector('.jb-translate'); const body=document.querySelector('.webhub-row-main'); return {label:b?(b.textContent||'').trim():'', text:(body&&body.textContent)||''};})()");
       if (/Show the original|显示原文/.test(after.label)) break;
     }
     assert.ok(/Show the original|显示原文/.test(after.label), '翻译没完成：' + after.label + ' / ' + after.text.slice(0, 60));
@@ -244,17 +388,26 @@ async function main() {
     assert.ok(/KB|MB|B/.test(s.usage), '占用没显示：' + s.usage);
   });
 
-  await step('说明弹窗：WebHub 讲到了翻面和制作', async () => {
+  await step('说明弹窗：WebHub 讲到了图集和制作', async () => {
     // 回到 WebHub，点它自己的「说明」按钮 —— 别用顶栏那个（那讲的是当前页）。
     await ev("(()=>{const b=document.querySelector('.side-nav-item[data-pane=webhub]'); if(b) b.click(); return 1})()");
     await sleep(1200);
     await ev("(()=>{const b=document.querySelector('#webhub-info'); if(b) b.click(); return 1})()");
     await sleep(900);
-    const body = await ev("(()=>{const b=document.querySelector('#guide-body'); return {open:!document.querySelector('#modal-guide').classList.contains('hidden'), txt:(b&&b.textContent)||''};})()");
-    assert.ok(body.open, '说明弹窗没打开');
-    // 说明会用当前界面的语言 —— 中英文都认
-    assert.ok(/翻|flip/i.test(body.txt), '说明里没讲翻面：' + body.txt.slice(0, 140));
-    assert.ok(/制作|Made/.test(body.txt), '说明里没讲「制作」：' + body.txt.slice(0, 140));
+    const open = await ev("!document.querySelector('#modal-guide').classList.contains('hidden')");
+    assert.ok(open, '说明弹窗没打开');
+    // 说明是一页一页翻的 —— WebHub 那几页的字都攒起来一起看。
+    let all = '';
+    for (let i = 0; i < 8; i++) {
+      const txt = await ev("(()=>{const b=document.querySelector('#guide-body'); return (b&&b.textContent)||''})()");
+      all += txt;
+      const done = await ev("(()=>{const b=document.querySelector('#guide-next'); return b?(b.textContent||''):''})()");
+      if (/开始使用|Start using/.test(done)) break;
+      await ev("(()=>{const b=document.querySelector('#guide-next'); if(b) b.click(); return 1})()");
+      await sleep(350);
+    }
+    assert.ok(/翻看|图集|截图|screenshot|gallery/i.test(all), '说明里没讲图集：' + all.slice(0, 200));
+    assert.ok(/制作|Made/.test(all), '说明里没讲「制作」：' + all.slice(0, 200));
   });
 
   await step('说明弹窗：设置页讲了内存管理', async () => {

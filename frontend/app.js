@@ -115,20 +115,28 @@
       webhub_url: '网址',
       webhub_desc: '一句说明',
       webhub_desc_ph: '这个网站是做什么的？',
-      webhub_cover: '封面图',
-      webhub_pick: '选一张图',
+      webhub_cover: '截图',
+      webhub_pick: '选截图（可以多选）',
+      webhub_shots_hint: '最多 9 张 · 挑一张当封面',
+      webhub_set_cover: '设为封面',
+      webhub_cover_tag: '封面',
       webhub_submit: '发布',
       webhub_published: '已发布',
-      webhub_need_url: '网址要写成 https:// 开头',
+      webhub_need_url: '网址得能打开（要写成 https:// 开头）',
       webhub_need_desc: '写一句说明吧',
-      webhub_need_cover: '选一张封面图吧',
+      webhub_need_cover: '选几张截图吧',
+      webhub_max9: '截图最多 9 张',
       webhub_failed: '发布失败',
       webhub_empty: '还没有人分享网站',
       webhub_official: 'VVeChat官方',
       webhub_detail: '更多描述',
-      webhub_detail_ph: '展开卡片后会看到这段文字',
+      webhub_detail_ph: '点开条目后会看到这段文字',
       webhub_open_site: '打开网站',
       webhub_made: '制作',
+      webhub_prev: '上一张',
+      webhub_next: '下一张',
+      webhub_add_shot: '加一张图',
+      webhub_del_shot: '删掉这张',
       translate_by_jackybot: 'Translate by JackyBot',
       translate_working: 'JackyBot 正在翻译…',
       translate_failed: '翻译没成功，等会儿再试',
@@ -622,20 +630,28 @@
       webhub_url: 'URL',
       webhub_desc: 'A short note',
       webhub_desc_ph: 'What is this site about?',
-      webhub_cover: 'Cover image',
-      webhub_pick: 'Pick an image',
+      webhub_cover: 'Screenshots',
+      webhub_pick: 'Pick screenshots (several is fine)',
+      webhub_shots_hint: 'Up to 9 — pick one as the cover',
+      webhub_set_cover: 'Set as cover',
+      webhub_cover_tag: 'Cover',
       webhub_submit: 'Post',
       webhub_published: 'Posted',
-      webhub_need_url: 'The URL needs to start with https://',
+      webhub_need_url: 'That URL has to open — write it like https://',
       webhub_need_desc: 'Add a short note',
-      webhub_need_cover: 'Pick a cover image',
+      webhub_need_cover: 'Pick at least one screenshot',
+      webhub_max9: 'Up to 9 screenshots',
       webhub_failed: 'Could not post',
       webhub_empty: 'Nobody has shared a site yet',
       webhub_official: 'VVeChat Official',
       webhub_detail: 'More details',
-      webhub_detail_ph: 'This text shows when the card is flipped open',
+      webhub_detail_ph: 'This text shows once you open the entry',
       webhub_open_site: 'Open site',
       webhub_made: 'Made',
+      webhub_prev: 'Previous',
+      webhub_next: 'Next',
+      webhub_add_shot: 'Add a picture',
+      webhub_del_shot: 'Remove this picture',
       translate_by_jackybot: 'Translate by JackyBot',
       translate_working: 'JackyBot is translating…',
       translate_failed: 'Translation did not go through, try again later',
@@ -1048,7 +1064,7 @@
     groupMembers: {}, mentionTarget: null,
   };
   // WebHub 的条目（切语言时要重画，所以状态放在上面，跟其它视图一个层级）
-  const WEBHUB = { items: [] };
+  const WEBHUB = { items: [], detail: null };   // detail = 详情层当前看的那条 + 第几张图
 
   // ---------- i18n helpers ----------
   function t(key, ...args) {
@@ -1326,6 +1342,31 @@
     };
     reader.readAsDataURL(file);
   }
+  // 截图：页面长什么样就存什么样 —— 只按最大边缩一缩，不裁成正方形。
+  // 缩略图那 56×56 的方块靠 CSS 裁（object-fit: cover）。
+  function shrinkShot(file, cb, max) {
+    if (!file.type.startsWith('image/')) { toast(t('toast_img_only')); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const M = max || 1280;
+        const k = Math.min(1, M / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * k));
+        c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const out = (q) => { try { return c.toDataURL('image/jpeg', q); } catch (_) { return reader.result; } };
+        // 太大了就降质量重来 —— 9 张图要一起塞进一次请求（正文上限 5MB）。
+        let url = out(0.82);
+        if (url.length > 420 * 1024) url = out(0.62);
+        cb(url);
+      };
+      img.onerror = () => cb(reader.result);
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
   // 服务端错误文案 → 英文。后端只发中文，英文界面里就会弹中文。
   // 表在 tools/err-en.json，check-i18n-en.js 会盯着它跟后端对齐。
   const SRV_ERR_EN = {
@@ -1343,13 +1384,20 @@
     "不能注销系统账号": "System accounts cannot be deleted",
     "缺少 ip": "Missing IP address",
     "消息不能为空": "Message cannot be empty",
-    "网址要写成 https:// 开头": "The URL needs to start with https://",
+    "网址得能打开（要写成 https:// 开头）": "That URL has to open — write it like https://",
     "网址太长了": "The URL is too long",
     "写一句说明吧": "Add a short note",
     "图片太大（>2MB）": "The image is too large (over 2MB)",
     "图片不存在": "The image does not exist",
     "这条不存在": "That item does not exist",
     "只能删自己发的": "You can only delete your own posts",
+    "只能改自己发的": "You can only change your own posts",
+    "截图最多 9 张": "Up to 9 screenshots",
+    "选一张封面图吧": "Pick a screenshot",
+    "只收图片": "Only pictures, please",
+    "图片是空的": "That picture is empty",
+    "这张图不存在": "That picture does not exist",
+    "保存图片失败": "Could not save the picture",
     "通报内容不能为空": "The announcement cannot be empty",
     "通报不超过 1000 字": "The announcement must be 1000 characters or fewer",
     "通报 id 不对": "Invalid announcement id",
@@ -4451,7 +4499,10 @@
   // 侧边栏（rail）+ 主显示区。卡片是 1:1 的大圆角方块，一行四个。
   // 官方那几条的头像位直接写「VVeChat官方」，不画头像。
   // ============================================================
-  let _webhubCover = '';
+  // 发布时选的图（data URL），第一张是封面。
+  let _webhubShots = [];
+  let _webhubSel = 0;            // 现在选中的那张（待定封面）
+  const WEBHUB_MAX_SHOTS = 9;
 
   async function loadWebHub() {
     try {
@@ -4468,14 +4519,40 @@
     return '<span class="webhub-made">' + escapeHtml(t('webhub_made')) + '</span>';
   }
 
-  function webHubAuthor(item) {
-    // 官方条目（Jack 发的）头像位换成文字，不画头像。
+  // 官方徽标 —— GitHub 那种低调的小标签（浅灰底 + 描边）。
+  function webHubBadge(item) {
     if (item.official || (item.user && item.user.username === 'Jack')) {
-      return '<span class="webhub-official">' + escapeHtml(t('webhub_official')) + '</span>' + webHubMade();
+      return '<span class="webhub-official">' + escapeHtml(t('webhub_official')) + '</span>';
     }
+    return '';
+  }
+
+  // 发布者：头像 + 名字，后面跟着红色小字「制作」。
+  function webHubAuthor(item) {
     const u = item.user || {};
-    return '<span class="webhub-author"><span class="avatar sm">' + avatarInner(u, 22) +
+    return '<span class="webhub-author"><span class="avatar sm">' + avatarInner(u, 20) +
       '</span>' + escapeHtml(u.username || '') + '</span>' + webHubMade();
+  }
+
+  // 一条条目的图集 —— 没有 shots 就退回到封面那一张。
+  function webHubShotsOf(item) {
+    const s = item && Array.isArray(item.shots) ? item.shots : [];
+    return s.length ? s : (item && item.cover ? [item.cover] : []);
+  }
+
+  // 能不能改这条的图集 —— 只有作者自己（管理员也行）。
+  // 这是权限的边界：别人只能看。
+  function webHubCanEdit(item) {
+    if (!item || !item.user) return false;
+    if (Number(item.user.id) === Number(state.user && state.user.id)) return true;
+    return isJack();
+  }
+
+  // 日期：GitHub 那种灰色小字。
+  function webHubDay(ts) {
+    if (!ts) return '';
+    const d = new Date(Number(ts));
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
   // JackyBot 的头像 —— 翻译条上那个小人。
@@ -4499,8 +4576,8 @@
       '<span class="jb-translate-label">' + escapeHtml(t('translate_by_jackybot')) + '</span>';
     let original = null;
     bar.addEventListener('click', async (e) => {
-      // 翻译条是在卡片（<a>）里面的 —— 不拦住冒泡的话，
-      // 点一下翻译条会连带把卡片点开、详情层弹出来。
+      // 翻译条是在列表行里面的 —— 不拦住冒泡的话，
+      // 点一下翻译条会连带把条目点开、详情层弹出来。
       e.stopPropagation();
       e.preventDefault();
       const label = bar.querySelector('.jb-translate-label');
@@ -4561,6 +4638,7 @@
     return '';
   }
 
+  // 列表：照着 GitHub 的仓库列表 —— 一行一条。
   function renderWebHub() {
     const grid = $('#webhub-grid');
     if (!grid) return;
@@ -4569,25 +4647,33 @@
       return;
     }
     grid.innerHTML = WEBHUB.items.map((it, i) => {
-      const cover = it.cover
-        ? '<img class="webhub-cover" src="' + escapeHtml(it.cover) + '" alt="" loading="lazy" />'
-        : '';
-      // 卡片是「翻开看详情」的入口，不再直接跳外链。
-      return '<a class="webhub-card" href="' + escapeHtml(it.url) + '" data-webhub-idx="' + i + '">' +
-        cover + webHubAuthor(it) +
-        '<div class="webhub-card-body">' +
-        '<div class="webhub-card-title">' + escapeHtml(it.title || it.url) + '</div>' +
-        '<div class="webhub-card-desc">' + escapeHtml(it.desc || '') + '</div>' +
-        '</div></a>';
+      const thumb = it.cover
+        ? '<span class="webhub-thumb"><img class="webhub-cover" src="' + escapeHtml(it.cover) + '" alt="" loading="lazy" /></span>'
+        : '<span class="webhub-thumb"></span>';
+      // 整行是个链接（跳到那个网站）—— 但点行是进详情层，
+      // 只有「打开网站 ↗」那一下才真的跳走。
+      return '<a class="webhub-row" href="' + escapeHtml(it.url) + '" target="_blank" rel="noopener noreferrer" data-webhub-idx="' + i + '">' +
+        thumb +
+        '<span class="webhub-row-main">' +
+          '<span class="webhub-row-head">' +
+            '<span class="webhub-card-title">' + escapeHtml(it.title || it.url) + '</span>' +
+            webHubBadge(it) +
+          '</span>' +
+          '<span class="webhub-card-desc">' + escapeHtml(it.desc || '') + '</span>' +
+        '</span>' +
+        '<span class="webhub-meta">' +
+          webHubAuthor(it) +
+          '<span class="webhub-meta-date">' + webHubDay(it.created_at) + '</span>' +
+          '<span class="webhub-meta-open">' + escapeHtml(t('webhub_open_site')) + ' ↗</span>' +
+        '</span>' +
+        '</a>';
     }).join('');
-    // 英文界面下每张卡片挂一条翻译条（标题 + 说明一起翻）。
-    // 挂在「说明」下面 —— 卡片正文是绝对定位钉在底部的，
-    // 挂在它外面会跑到卡片左上角、正好压住「VVeChat官方」徽标。
-    $$('.webhub-card', grid).forEach((card) => {
-      const it = WEBHUB.items[Number(card.dataset.webhubIdx)];
+    // 英文界面下每条挂一条翻译条（标题 + 说明一起翻）。
+    $$('.webhub-row', grid).forEach((row) => {
+      const it = WEBHUB.items[Number(row.dataset.webhubIdx)];
       if (!it) return;
-      const titleEl = card.querySelector('.webhub-card-title');
-      const descEl = card.querySelector('.webhub-card-desc');
+      const titleEl = row.querySelector('.webhub-card-title');
+      const descEl = row.querySelector('.webhub-card-desc');
       if (!titleEl || !descEl) return;
       attachTranslateBar(descEl, (it.title || '') + '\n' + (it.desc || ''), (en) => {
         // 译文整段放进说明里，标题保留产品名。
@@ -4597,19 +4683,11 @@
     });
   }
 
-  // 点卡片 → 反转动画 → 展开详情（封面按原图比例，不裁）。
+  // 点条目 → 进详情层。
   function openWebHubDetail(item) {
     const box = $('#webhub-detail');
     if (!box || !item) return;
-    const media = $('#webhub-detail-media');
-    const img = $('#webhub-detail-img');
-    if (item.cover && media && img) {
-      img.src = item.cover;
-      img.alt = item.title || '';
-      media.classList.remove('hidden');
-    } else if (media) {
-      media.classList.add('hidden');
-    }
+    WEBHUB.detail = { item: item, idx: 0 };
     const titleEl = $('#webhub-detail-title');
     if (titleEl) titleEl.textContent = item.title || item.url;
     const descEl = $('#webhub-detail-desc');
@@ -4624,13 +4702,97 @@
       }
     }
     const authorEl = $('#webhub-detail-author');
-    if (authorEl) authorEl.innerHTML = webHubAuthor(item);
+    if (authorEl) authorEl.innerHTML = webHubAuthor(item) + webHubBadge(item);
     const open = $('#webhub-detail-open');
     if (open) { open.href = item.url; open.textContent = t('webhub_open_site'); }
+    paintWebHubGallery();
     box.hidden = false;
-    // 下一帧再上 .open —— 反转动画要真的跑起来才有味道。
+    // 下一帧再上 .open —— 翻面的动画要真的跑起来才有味道。
     requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('open')));
     if (more) attachTranslateBar(more, item.detail || '', (en) => { more.textContent = en; });
+  }
+
+  // 详情层里的图集：主图 + 左右箭头 + 缩略图条。
+  function paintWebHubGallery() {
+    const d = WEBHUB.detail;
+    if (!d) return;
+    const shots = webHubShotsOf(d.item);
+    const media = $('#webhub-detail-media');
+    const img = $('#webhub-detail-img');
+    if (!shots.length) {
+      if (media) media.classList.add('hidden');
+    } else {
+      if (media) media.classList.remove('hidden');
+      if (img) { img.src = shots[d.idx]; img.alt = d.item.title || ''; }
+    }
+    const multi = shots.length > 1;
+    const prev = $('#webhub-gallery-prev');
+    const next = $('#webhub-gallery-next');
+    if (prev) prev.classList.toggle('hidden', !multi);
+    if (next) next.classList.toggle('hidden', !multi);
+    const strip = $('#webhub-gallery-strip');
+    if (strip) {
+      const mine = webHubCanEdit(d.item);
+      strip.innerHTML = shots.map((s, i) =>
+        '<div class="webhub-shot' + (i === d.idx ? ' is-on' : '') + '" data-i="' + i + '">' +
+          '<img src="' + escapeHtml(s) + '" alt="" />' +
+          (mine
+            ? '<button type="button" class="webhub-shot-x" data-del="' + i + '" aria-label="' + escapeHtml(t('webhub_del_shot')) + '">×</button>'
+            : '') +
+        '</div>').join('');
+      strip.classList.toggle('hidden', shots.length < 2);
+    }
+    // 加图只有作者看得到 —— 别人只能看。
+    const tools = $('#webhub-detail-tools');
+    if (tools) tools.hidden = !webHubCanEdit(d.item);
+  }
+
+  // 左右翻图。
+  function webHubGalleryGo(step) {
+    const d = WEBHUB.detail;
+    if (!d) return;
+    const shots = webHubShotsOf(d.item);
+    if (shots.length < 2) return;
+    d.idx = (d.idx + step + shots.length) % shots.length;
+    paintWebHubGallery();
+  }
+
+  // 改完图集之后，把详情里那条换成最新的。
+  async function webHubRefreshDetail() {
+    const d = WEBHUB.detail;
+    if (!d) return;
+    const id = d.item.id;
+    await loadWebHub();
+    const fresh = WEBHUB.items.find(x => Number(x.id) === Number(id));
+    if (fresh) d.item = fresh;
+    if (d.idx > webHubShotsOf(d.item).length - 1) d.idx = Math.max(0, webHubShotsOf(d.item).length - 1);
+    paintWebHubGallery();
+  }
+
+  // 删一张图 —— 只有作者（或管理员）能删。
+  async function webHubDeleteShot(idx) {
+    const d = WEBHUB.detail;
+    if (!d || !webHubCanEdit(d.item)) return;
+    try {
+      await api('/webhub/' + d.item.id + '/shots/' + idx, { method: 'DELETE' });
+      await webHubRefreshDetail();
+    } catch (e) {
+      toast(e.message || t('webhub_failed'));
+    }
+  }
+
+  // 补一张图 —— 只有作者（或管理员）能加。
+  function webHubAddShot(file) {
+    const d = WEBHUB.detail;
+    if (!d || !file || !webHubCanEdit(d.item)) return;
+    shrinkShot(file, async (dataUrl) => {
+      try {
+        await api('/webhub/' + d.item.id + '/shots', { method: 'POST', body: { image: dataUrl } });
+        await webHubRefreshDetail();
+      } catch (e) {
+        toast(e.message || t('webhub_failed'));
+      }
+    }, 1280);
   }
 
   function closeWebHubDetail() {
@@ -4663,16 +4825,39 @@
     }
   }
 
+  // 发布弹窗里的图 —— 最多 9 张，第一张是封面。
+  function webHubPaintPreview() {
+    const box = $('#webhub-preview');
+    if (box) {
+      box.innerHTML = _webhubShots.map((s, i) =>
+        '<div class="webhub-pick' + (i === _webhubSel ? ' is-sel' : '') + '" data-i="' + i + '">' +
+          '<img src="' + escapeHtml(s) + '" alt="" />' +
+          (i === 0 ? '<span class="webhub-cover-tag">' + escapeHtml(t('webhub_cover_tag')) + '</span>' : '') +
+          '<button type="button" class="webhub-pick-x" data-x="' + i + '" aria-label="remove">×</button>' +
+        '</div>').join('');
+      box.classList.toggle('hidden', !_webhubShots.length);
+    }
+    // 「设为封面」只在选中的不是封面时才有用。
+    const setc = $('#webhub-set-cover');
+    if (setc) setc.disabled = !_webhubShots.length || _webhubSel === 0;
+  }
+
+  // 把选中的那张挪到最前面 —— 它就是封面。
+  function webHubSetCover() {
+    if (_webhubSel <= 0 || _webhubSel >= _webhubShots.length) return;
+    _webhubShots.unshift(_webhubShots.splice(_webhubSel, 1)[0]);
+    _webhubSel = 0;
+    webHubPaintPreview();
+  }
+
   function openWebHubPublish() {
     const url = $('#webhub-url');
     const desc = $('#webhub-desc');
-    const detail = $('#webhub-detail-input');
     if (url) url.value = '';
     if (desc) desc.value = '';
-    if (detail) detail.value = '';
-    _webhubCover = '';
-    const prev = $('#webhub-preview');
-    if (prev) prev.classList.add('hidden');
+    _webhubShots = [];
+    _webhubSel = 0;
+    webHubPaintPreview();
     const file = $('#webhub-file');
     if (file) file.value = '';
     const msg = $('#webhub-msg');
@@ -4891,17 +5076,17 @@
     webhub: [
       {
         i: 'compass',
-        zh: { t: 'WebHub：把好网站摆出来', b: '这里收集大家觉得有意思的网站 —— 一行四个方卡片，点一下会翻面展开。',
-          li: ['卡片是方的：封面图打底，下面写着名字和一句说明', '点一下卡片：翻个面，看完整介绍（手机上占满整屏）', '发布者后面跟着红色小字「制作」'] },
-        en: { t: 'WebHub: the good sites, in one place', b: 'Sites people thought were worth sharing — four cards to a row, tap one to flip it open.',
-          li: ['Each card is square: the cover on top, the name and one line of text below', 'Tap a card and it flips open to the full write-up (full screen on a phone)', 'A small red "Made" sits right after the publisher'] }
+        zh: { t: 'WebHub：把好网站摆出来', b: '这里收集大家觉得有意思的网站 —— 一行一条，排法跟 GitHub 的仓库列表一样。',
+          li: ['左边是缩略图，中间是名字和一句说明，右边是发布者和日期', '点一下：进详情层，看完整介绍和全部截图（手机上占满整屏）', '发布者后面跟着红色小字「制作」'] },
+        en: { t: 'WebHub: the good sites, in one place', b: 'Sites people thought were worth sharing — one to a row, laid out like a GitHub repository list.',
+          li: ['A thumbnail on the left, the name and one line of text in the middle, the publisher and date on the right', 'Tap one and it opens the full write-up with every screenshot (full screen on a phone)', 'A small red "Made" sits right after the publisher'] }
       },
       {
         i: 'book',
-        zh: { t: '卡片翻面以后', b: '封面按原图比例摆着，下面是完整的介绍。',
-          li: ['只有封面这一张图，不裁，按原图比例显示', '「更多描述」是发布者自己写的详细说明', '底下那个按钮直接跳到网站'] },
-        en: { t: 'What is behind the flip', b: 'The cover sits at its own proportions, with the full write-up underneath.',
-          li: ['Only the cover image, uncropped, shown at its own proportions', '"More details" is what the publisher wrote about it', 'The button at the bottom opens the site'] }
+        zh: { t: '进了详情层以后', b: '上面是图集，下面是完整的介绍。',
+          li: ['最多 9 张图，第一张是封面；左右箭头翻看，下面有一条缩略图', '图片按原图比例显示，不裁', '「更多描述」是发布者自己写的详细说明', '底下那个按钮直接跳到网站'] },
+        en: { t: 'What is inside', b: 'The screenshots sit on top, with the full write-up underneath.',
+          li: ['Up to nine pictures, the first one is the cover — flip through them with the arrows, there is a thumbnail strip below', 'Pictures keep their own proportions, uncropped', '"More details" is what the publisher wrote about it', 'The button at the bottom opens the site'] }
       },
       {
         i: 'sparkle',
@@ -4912,10 +5097,10 @@
       },
       {
         i: 'userplus',
-        zh: { t: '发一条自己的', b: '点右上角的加号：填网址、写一句说明、选一张图，就发出去了。',
-          li: ['网址要写完整的，https:// 开头', '说明一句话就行 —— 说清楚这个网站是做什么的', '「更多描述」可以多写几行，翻开卡片时才看得到', '封面图会自动压成正方形', '选错图了？点预览角上的「×」重来'] },
-        en: { t: 'Post one of your own', b: 'Tap the plus at the top right: the URL, a short note and a picture.',
-          li: ['The URL needs the full https:// address', 'One line is enough — say what the site does', '"More details" can be as long as you like; it only shows once the card is flipped', 'The cover is cropped square', 'Wrong picture? Tap the little × and pick again'] }
+        zh: { t: '发一条自己的', b: '点右上角的加号：填网址、写一句说明、选几张截图，就发出去了。',
+          li: ['网址要写完整的，https:// 开头', '说明一句话就行 —— 说清楚这个网站是做什么的', '截图可以一次选好几张，最多 9 张', '自己挑最满意的一张当封面 —— 点一下缩略图，再按「设为封面」', '选错图了？点缩略图角上的「×」重来'] },
+        en: { t: 'Post one of your own', b: 'Tap the plus at the top right: the URL, a short note and a few screenshots.',
+          li: ['The URL needs the full https:// address', 'One line is enough — say what the site does', 'You can pick several screenshots at once, up to nine', 'Choose the best one as the cover — tap it, then press "Set as cover"', 'Wrong picture? Tap the little × and pick again'] }
       }
     ]
   };
@@ -7939,21 +8124,22 @@
       });
     }
 
-    // WebHub：发布面板（网址 + 说明 + 一张封面图）
+    // WebHub：发布面板（网址 + 一句说明 + 截图）
     bindOnce($('#webhub-add'), 'click', openWebHubPublish);
     bindOnce($('#webhub-info'), 'click', () => replayGuide('webhub'));
 
-    // 点卡片 = 翻开看详情（反转动画），不再直接跳外链。
+    // 点条目 = 进详情层。整行本来是个链接（跳到那个网站），
+    // 但「打开网站 ↗」那一下要真的跳走 —— 所以那儿不拦。
     const whGrid = $('#webhub-grid');
     if (whGrid) {
       bindOnce(whGrid, 'click', (e) => {
-        const card = e.target.closest('.webhub-card');
-        if (!card) return;
+        const row = e.target.closest('.webhub-row');
+        if (!row) return;
+        if (e.target.closest('.webhub-meta-open')) return;
         e.preventDefault();
-        const it = WEBHUB.items[Number(card.dataset.webhubIdx)];
+        const it = WEBHUB.items[Number(row.dataset.webhubIdx)];
         if (!it) return;
-        card.classList.add('flipping');
-        setTimeout(() => { card.classList.remove('flipping'); openWebHubDetail(it); }, 180);
+        openWebHubDetail(it);
       });
     }
     const whDetail = $('#webhub-detail');
@@ -7967,6 +8153,28 @@
       }, null, 'webhub-detail');
     }
 
+    // 详情层里的图集：左右箭头 + 缩略图条（删图只有作者看得到）。
+    bindOnce($('#webhub-gallery-prev'), 'click', () => webHubGalleryGo(-1));
+    bindOnce($('#webhub-gallery-next'), 'click', () => webHubGalleryGo(1));
+    const whStrip = $('#webhub-gallery-strip');
+    if (whStrip) bindOnce(whStrip, 'click', (e) => {
+      const del = e.target.closest('[data-del]');
+      if (del) { e.stopPropagation(); webHubDeleteShot(Number(del.dataset.del)); return; }
+      const shot = e.target.closest('.webhub-shot');
+      if (!shot) return;
+      const d = WEBHUB.detail;
+      if (!d) return;
+      d.idx = Number(shot.dataset.i);
+      paintWebHubGallery();
+    });
+    bindOnce($('#webhub-addshot'), 'click', () => $('#webhub-shot-file')?.click());
+    const whShotFile = $('#webhub-shot-file');
+    if (whShotFile) bindOnce(whShotFile, 'change', () => {
+      const f = whShotFile.files && whShotFile.files[0];
+      whShotFile.value = '';
+      if (f) webHubAddShot(f);
+    });
+
     // 折叠菜单里的两个入口（手机端）：WebHub 和设置。
     // 底栏上对应的按钮在手机上是隐藏的，但直接点它照样能切页。
     for (const id of ['mm-webhub', 'mm-settings']) {
@@ -7979,35 +8187,51 @@
         if (rail) rail.click();
       });
     }
+
+    // 发布：选图（可以多选）→ 缩略图预览 → 自己挑一张当封面。
     bindOnce($('#webhub-pick'), 'click', () => $('#webhub-file')?.click());
     const whFile = $('#webhub-file');
     if (whFile) bindOnce(whFile, 'change', () => {
-      const f = whFile.files && whFile.files[0];
-      if (!f) return;
-      // 封面要 1:1 —— 复用头像那套「裁正方形」的逻辑，只是尺寸大一点。
-      shrinkToAvatar(f, (dataUrl) => {
-        _webhubCover = dataUrl;
-        const img = $('#webhub-preview-img');
-        if (img) img.src = dataUrl;
-        $('#webhub-preview')?.classList.remove('hidden');
-      }, 480);
+      const files = [...(whFile.files || [])];
+      whFile.value = '';
+      if (!files.length) return;
+      const room = WEBHUB_MAX_SHOTS - _webhubShots.length;
+      const msg = $('#webhub-msg');
+      if (files.length > room && msg) msg.textContent = t('webhub_max9');
+      let left = Math.min(files.length, Math.max(0, room));
+      files.slice(0, Math.max(0, room)).forEach((f) => shrinkShot(f, (dataUrl) => {
+        if (_webhubShots.length < WEBHUB_MAX_SHOTS) {
+          _webhubShots.push(dataUrl);
+          _webhubSel = _webhubShots.length - 1;
+          webHubPaintPreview();
+        }
+        if (--left === 0) webHubPaintPreview();
+      }, 1280));
     });
-    bindOnce($('#webhub-preview-x'), 'click', () => {
-      _webhubCover = '';
-      $('#webhub-preview')?.classList.add('hidden');
-      if (whFile) whFile.value = '';
+    const whPrev = $('#webhub-preview');
+    if (whPrev) bindOnce(whPrev, 'click', (e) => {
+      const x = e.target.closest('[data-x]');
+      if (x) {
+        const i = Number(x.dataset.x);
+        _webhubShots.splice(i, 1);
+        if (_webhubSel >= _webhubShots.length) _webhubSel = Math.max(0, _webhubShots.length - 1);
+        webHubPaintPreview();
+        return;
+      }
+      const p = e.target.closest('.webhub-pick');
+      if (p) { _webhubSel = Number(p.dataset.i); webHubPaintPreview(); }
     });
+    bindOnce($('#webhub-set-cover'), 'click', webHubSetCover);
     bindOnce($('#webhub-submit'), 'click', async () => {
       const url = ($('#webhub-url')?.value || '').trim();
       const desc = ($('#webhub-desc')?.value || '').trim();
-      const detail = ($('#webhub-detail-input')?.value || '').trim().slice(0, 2000);
       const msg = $('#webhub-msg');
       const say = (x) => { if (msg) msg.textContent = x; };
       if (!/^https?:\/\//i.test(url)) { say(t('webhub_need_url')); return; }
       if (!desc) { say(t('webhub_need_desc')); return; }
-      if (!_webhubCover) { say(t('webhub_need_cover')); return; }
+      if (!_webhubShots.length) { say(t('webhub_need_cover')); return; }
       try {
-        await api('/webhub', { method: 'POST', body: { url, desc, detail, cover: _webhubCover } });
+        await api('/webhub', { method: 'POST', body: { url, desc, shots: _webhubShots } });
         closeModal('modal-webhub');
         toast(t('webhub_published'));
         await loadWebHub();
