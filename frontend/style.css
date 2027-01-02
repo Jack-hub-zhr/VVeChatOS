@@ -6113,51 +6113,72 @@ body.dark .file-card { background: rgba(255, 255, 255, 0.08); }
   box-shadow: 0 4px 12px rgba(76, 111, 255, 0.32);
 }
 
-/* 列表：一行一条，行间一条 1px 的线（GitHub 的 border-bottom） */
+/* 列表：方块网格 —— 桌面一行四个，手机一行三个 */
 .webhub-grid {
   flex: 1; min-height: 0; overflow-y: auto;
-  padding: 6px 20px 28px;
+  padding: 12px 20px 28px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px 18px;
+  align-content: start;
 }
-.webhub-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 15px 8px;
-  border-bottom: 1px solid var(--glass-border-soft);
-  text-decoration: none;
-  color: inherit;
-  cursor: pointer;
-  transition: background .15s ease;
+.webhub-tile {
+  display: flex; flex-direction: column; gap: 6px;
+  min-width: 0;
+  text-decoration: none; color: inherit; cursor: pointer;
 }
-.webhub-row:last-child { border-bottom: none; }
-.webhub-row:hover { background: var(--glass-bg-soft); }
-
-/* 缩略图：56×56，8px 圆角，按原比例裁（object-fit: cover） */
-.webhub-thumb {
-  flex: 0 0 auto;
-  width: 56px; height: 56px;
-  border-radius: 8px;
+/* 封面：1:1 方块，圆角 20px，裁切填满 */
+.webhub-tile-cover {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 20px;
   overflow: hidden;
   background: var(--glass-bg-soft);
   border: 1px solid var(--glass-border-soft);
+  box-shadow: 0 8px 22px rgba(10, 25, 50, .12);
+  transition: transform .22s cubic-bezier(.22, .61, .36, 1), box-shadow .22s ease;
 }
-.webhub-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-.webhub-row-main { flex: 1; min-width: 0; }
-.webhub-row-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-/* 标题：GitHub 的链接蓝 + 粗体 */
-.webhub-card-title {
-  font-size: 15px; font-weight: 700; line-height: 1.4;
-  color: #0969da;
+.webhub-tile:hover .webhub-tile-cover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 30px rgba(10, 25, 50, .20);
+}
+.webhub-tile-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 官方徽标压在封面左上角 —— 压在图上要有底，不然看不清 */
+.webhub-tile-badge { position: absolute; top: 10px; left: 10px; }
+.webhub-tile-badge .webhub-official {
+  background: rgba(255, 255, 255, .84);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgba(10, 25, 50, .20);
+}
+body.dark .webhub-tile-badge .webhub-official { background: rgba(18, 22, 30, .74); }
+/* 右上角那个 ↗ = 直接跳去网站 */
+.webhub-tile-open {
+  position: absolute; top: 8px; right: 8px;
+  width: 26px; height: 26px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; line-height: 1;
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, .78);
+  border: 1px solid var(--glass-border-soft);
+  opacity: 0; transition: opacity .18s ease;
+}
+.webhub-tile:hover .webhub-tile-open { opacity: 1; }
+body.dark .webhub-tile-open { background: rgba(30, 36, 48, .78); }
+/* 文字在封面下面，不压图 */
+.webhub-tile-title {
+  font-size: 13.5px; font-weight: 700; color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-body.dark .webhub-card-title { color: #58a6ff; }
-.webhub-card-desc {
-  margin-top: 4px;
-  font-size: 12.5px; line-height: 1.55; color: var(--muted);
+.webhub-tile-desc {
+  font-size: 11.5px; line-height: 1.5; color: var(--muted);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.webhub-tile-by { display: flex; align-items: center; gap: 6px; margin-top: 1px; font-size: 11px; color: var(--ink-2); overflow: hidden; }
+.webhub-tile-by .webhub-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.webhub-tile-by .webhub-made { white-space: nowrap; flex: 0 0 auto; }
+.webhub-tile-by .avatar { width: 18px; height: 18px; font-size: 10px; }
 /* 官方徽标：GitHub 那种低调的小标签 —— 浅底 + 描边，不是实心药丸 */
 .webhub-official {
   padding: 1px 8px;
@@ -6169,25 +6190,11 @@ body.dark .webhub-card-title { color: #58a6ff; }
   white-space: nowrap;
 }
 
-/* 右边那栏元数据：发布者 + 日期 + 打开网站 */
-.webhub-meta {
-  flex: 0 0 auto;
-  display: flex; align-items: center; gap: 14px;
-  font-size: 12px; color: var(--muted);
-  white-space: nowrap;
-}
 .webhub-author {
   display: inline-flex; align-items: center; gap: 6px;
   color: var(--ink-2);
 }
 .webhub-author .avatar { width: 20px; height: 20px; font-size: 11px; }
-.webhub-meta-date { color: var(--muted); font-variant-numeric: tabular-nums; }
-.webhub-meta-open {
-  color: var(--ink-2);
-  border-bottom: 1px dashed var(--glass-border);
-  text-decoration: none;
-}
-.webhub-meta-open:hover { color: var(--accent); border-bottom-style: solid; }
 .webhub-empty {
   padding: 40px 0;
   text-align: center;
@@ -6282,39 +6289,48 @@ body.dark .webhub-made { color: #ff6369; }
 .webhub-detail[hidden] { display: none !important; }
 /* 淡出那 0.3 秒里也别再拦点击 —— 否则关掉详情层后紧接着点的按钮会丢 */
 .webhub-detail:not(.open) { pointer-events: none; }
+/* 详情层：整屏铺满（桌面左图右字，手机上下堆叠） */
 .webhub-detail {
   position: fixed;
   inset: 0;
   z-index: 1600;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(16, 24, 38, .34);
-  backdrop-filter: blur(6px) saturate(140%);
-  -webkit-backdrop-filter: blur(6px) saturate(140%);
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 0;
+  background: var(--hig-panel-fill);
+  backdrop-filter: var(--vvc-sec-glass);
+  -webkit-backdrop-filter: var(--vvc-sec-glass);
   opacity: 0;
   transition: opacity .28s ease;
 }
 .webhub-detail.open { opacity: 1; }
 .webhub-detail-panel {
   position: relative;
-  width: min(720px, 100%);
-  max-height: min(86vh, 780px);
-  overflow: auto;
-  border-radius: 26px;
-  background: var(--hig-panel-fill);
-  border: 1px solid var(--hig-panel-edge);
-  box-shadow: var(--hig-panel-shadow), 0 30px 80px rgba(10, 25, 50, .30);
-  backdrop-filter: var(--vvc-sec-glass);
-  -webkit-backdrop-filter: var(--vvc-sec-glass);
-  transform: perspective(1400px) rotateY(-72deg) translateZ(-80px);
-  opacity: 0;
-  transition: transform .42s cubic-bezier(.22, 1, .36, 1), opacity .3s ease;
+  width: 100%; height: 100%;
+  overflow: hidden;
+  transform-origin: top left;
+  transition: transform .38s cubic-bezier(.22, .61, .36, 1);
+  will-change: transform;
 }
-.webhub-detail.open .webhub-detail-panel {
-  transform: perspective(1400px) rotateY(0) translateZ(0);
-  opacity: 1;
+.webhub-detail-layout {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.webhub-detail-left {
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 30px 18px 24px 30px;
+  overflow-y: auto;
+}
+.webhub-detail-right {
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: 62px 34px 26px 10px;
+  overflow-y: auto;
+  border-left: 1px solid var(--glass-border-soft);
 }
 .webhub-detail-close {
   position: absolute;
@@ -6326,20 +6342,22 @@ body.dark .webhub-made { color: #ff6369; }
   color: var(--ink-2);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
-  z-index: 2;
+  z-index: 5;
 }
 body.dark .webhub-detail-close { background: rgba(30, 36, 48, .72); }
 
 /* 图集：主图按原比例显示，左右箭头翻看 */
 .webhub-detail-media {
   position: relative;
-  padding: 18px 18px 0;
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
+  align-items: center;
   justify-content: center;
 }
 .webhub-detail-media img {
   max-width: 100%;
-  max-height: 46vh;
+  max-height: 60vh;
   width: auto; height: auto;
   object-fit: contain;      /* 原图比例，不裁 */
   border-radius: 18px;
@@ -6364,8 +6382,8 @@ body.dark .webhub-gallery-nav { background: rgba(30, 36, 48, .78); }
 
 /* 缩略图条 */
 .webhub-gallery-strip {
+  flex: 0 0 auto;
   display: flex; gap: 8px; flex-wrap: wrap;
-  padding: 12px 18px 0;
 }
 .webhub-shot {
   position: relative;
@@ -6385,7 +6403,7 @@ body.dark .webhub-gallery-nav { background: rgba(30, 36, 48, .78); }
   font-size: 12px; line-height: 1; cursor: pointer;
 }
 
-.webhub-detail-body { padding: 16px 22px 24px; }
+.webhub-detail-body { padding: 0; flex: 0 0 auto; }
 .webhub-detail-author { display: flex; align-items: center; gap: 6px; }
 .webhub-detail-title {
   margin: 8px 0 6px;
@@ -6422,6 +6440,52 @@ body.dark .webhub-gallery-nav { background: rgba(30, 36, 48, .78); }
 }
 
 /* ============================================================
+   评论区
+   ============================================================ */
+.webhub-comments {
+  flex: 0 0 auto;
+  margin-top: 24px;
+  padding-top: 14px;
+  border-top: 1px solid var(--glass-border-soft);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.webhub-comments-head { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.webhub-comments-list { display: flex; flex-direction: column; gap: 12px; }
+.webhub-comments-empty { font-size: 12px; color: var(--muted); }
+.webhub-comment { display: flex; align-items: flex-start; gap: 9px; }
+.webhub-comment .avatar { width: 22px; height: 22px; font-size: 11px; flex: 0 0 auto; }
+.webhub-comment-main { flex: 1; min-width: 0; }
+.webhub-comment-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.webhub-comment-head b { color: var(--ink-2); font-weight: 600; }
+.webhub-comment-time { font-variant-numeric: tabular-nums; }
+.webhub-comment-del {
+  margin-left: auto; border: none; background: none;
+  color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer;
+}
+.webhub-comment-del:hover { color: var(--ink); }
+.webhub-comment-body {
+  display: block; margin-top: 2px;
+  font-size: 13px; line-height: 1.55; color: var(--ink);
+  white-space: pre-wrap; word-break: break-word;
+}
+.webhub-comment-form { display: flex; gap: 8px; }
+.webhub-comment-form input {
+  flex: 1; min-width: 0;
+  height: 36px; padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-soft);
+  color: var(--ink);
+  font-family: inherit; font-size: 13px;
+}
+.webhub-comment-form button {
+  height: 36px; padding: 0 16px;
+  border-radius: 12px; border: none;
+  background: var(--accent); color: #fff;
+  font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+
+/* ============================================================
    JackyBot 翻译条 —— 灰色荧光笔 + JackyBot 头像
    ============================================================ */
 .jb-translate {
@@ -6450,32 +6514,20 @@ body.dark .jb-translate { background: rgba(148, 163, 184, .24); color: var(--ink
   .rail-nav .side-nav-item[data-pane="webhub"],
   .rail-nav .side-nav-item[data-pane="more"] { display: none; }
 
-  /* 列表还是一行一条，缩略图小一号，元数据折到标题下面 */
-  .webhub-grid { padding: 4px 14px 20px; }
-  /* 元数据要能折到下一行 —— 不换行的话它会把标题挤没 */
-  .webhub-row { gap: 10px; padding: 12px 4px; flex-wrap: wrap; }
-  .webhub-thumb { width: 44px; height: 44px; }
-  .webhub-card-title { font-size: 14px; }
-  .webhub-meta {
-    flex: 1 0 100%;
-    padding-left: 54px;
-    gap: 10px;
-    font-size: 11.5px;
-    flex-wrap: wrap;
-  }
+  /* 方块网格：手机一行三个 */
+  .webhub-grid { padding: 6px 12px 20px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
+  .webhub-tile-cover { border-radius: 14px; }
+  .webhub-tile-title { font-size: 12px; }
+  .webhub-tile-desc { font-size: 10.5px; line-height: 1.45; }
+  .webhub-tile-by { font-size: 10px; }
 
-  /* 详情占满全屏 */
-  .webhub-detail { padding: 0; align-items: stretch; }
-  .webhub-detail-panel {
-    width: 100%;
-    max-height: none;
-    height: 100%;
-    border-radius: 0;
-    transform: perspective(1200px) rotateY(-88deg) translateZ(-60px);
-  }
-  .webhub-detail-media img { max-height: 42vh; }
+  /* 详情占满全屏：上下堆叠 */
+  .webhub-detail-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .webhub-detail-left { padding: 56px 14px 10px; }
+  .webhub-detail-right { padding: 14px 16px 26px; border-left: none; border-top: 1px solid var(--glass-border-soft); }
+  .webhub-detail-media img { max-height: 38vh; }
   .webhub-gallery-prev { left: 10px; }
   .webhub-gallery-next { right: 10px; }
-  .webhub-detail-body { padding: 14px 16px 28px; }
+  .webhub-detail-body { padding: 0 0 12px; }
 }
 

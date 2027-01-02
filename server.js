@@ -199,6 +199,17 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 
+  -- WebHub 条目的评论。发评论要登录；只有本人（或管理员）能删。
+  CREATE TABLE IF NOT EXISTS webhub_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    webhub_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    username TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_webhub_comments_item ON webhub_comments(webhub_id);
+
   -- 全体通报：管理员写一条，所有人的铃铛里都能看到。
   CREATE TABLE IF NOT EXISTS announcements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -469,29 +480,29 @@ const WEBHUB_SEED = [
   {
     url: 'https://forgecrew-studio.onrender.com/',
     title: 'ForgeCrew · 一句话做出来的东西',
-    desc: '说一句话想做什么，五个 AI 分工把它做出来。',
-    detail: 'ForgeCrew 是个 AI 小作坊：你把需求写成一句话，它就分给五名各有分工的成员 —— 有人拆需求、有人定标准、有人动手做、有人挑毛病、有人做最后收尾。中间每一步做了什么、怎么分的工，全程看得见；做完还能回看每一步。适合手里有个模糊念头、想快点变成一个能打开的东西的人 —— 不用会写代码，也不用先想清楚技术方案。',
+    desc: '说一句话想做什么，五个 AI 分工把它做出来 —— 不用会写代码。',
+    detail: '这是什么：一个用一句话把想法做成「能打开的东西」的 AI 小作坊。给谁用：手里有个模糊念头、想快点看见成品的人。怎么用：写一句「我想做……」，五名成员各领一摊（拆需求、定标准、动手做、挑毛病、收尾），中间每一步做了什么、怎么分的工全程看得见，做完还能回看每一步。',
     shots: ['/assets/webhub/forgecrew-cover.jpg', '/assets/webhub/forgecrew-1.jpg', '/assets/webhub/forgecrew-2.jpg', '/assets/webhub/forgecrew-3.jpg']
   },
   {
     url: 'https://lightmaker.onrender.com',
     title: 'Lumora · 用光画画',
     desc: '选一道光，织出它的样子，能导出成图片或视频。',
-    detail: 'Lumora 把光当成一种能上手的材料。左边是黑底上的画面，右边是一排控制：光的走向、粗细、颜色、散开的程度都能调，织出来的形态跟着一起变。做封面、壁纸、片头都合适 —— 成果能直接导出成图片或视频。做的东西存在你自己浏览器里，不注册也能先玩起来。',
+    detail: '这是什么：把光当成一种能上手的材料、织出形状的画布。给谁用：要做封面、壁纸、片头的人。怎么用：左边是黑底上的画面，右边一排控制 —— 光的走向、粗细、颜色、散开的程度都能调，织出来的形态跟着一起变；做完了直接导出成图片或视频。做的东西存在你自己浏览器里，不注册也能先玩起来。',
     shots: ['/assets/webhub/lightmaker-cover.jpg', '/assets/webhub/lightmaker-1.jpg', '/assets/webhub/lightmaker-2.jpg', '/assets/webhub/lightmaker-3.jpg']
   },
   {
     url: 'https://windows11pro.onrender.com',
     title: 'Windows 11 · 浏览器里的桌面',
     desc: '不用装系统，浏览器里就是一台能点的 Windows 11。',
-    detail: '这是一台装在网页里的 Windows 11：开始菜单、应用列表、通知中心、天气、待办、登录界面，点哪都有反应，图标、窗口和动画都按 Win11 的样子做的。给不熟悉 Windows 的人做演示很好用，也适合当练手桌面交互的样本 —— 打开网页就是，不用装任何东西。',
+    detail: '这是什么：一台装在网页里的 Windows 11 —— 开始菜单、应用列表、通知中心、天气、待办、登录界面，点哪都有反应，图标、窗口和动画都照 Win11 的样子做的。给谁用：要做系统演示的人，也适合当练手桌面交互的样本。怎么用：打开网页就是，不用装任何东西。',
     shots: ['/assets/webhub/windows11-cover.jpg', '/assets/webhub/windows11-1.jpg', '/assets/webhub/windows11-2.jpg', '/assets/webhub/windows11-3.jpg']
   },
   {
     url: 'https://chronogrid.onrender.com',
     title: '时格 ChronoGrid · 把计划铺成一张表',
     desc: '纵轴是日期、横轴是时间，一屏排下好几个月。',
-    detail: '时格把计划铺成一张时间网格：纵轴是日期、横轴是时间，一屏能排下好几个月。点「+」新建计划就直接跳到时间轴上开始安排 —— 周期、日程、分类、颜色都能配，哪里撞车、哪里太满会自动统计出来。计划存在自己的浏览器里，随时能导出成 Word、Excel、ics 或 json 备份，也能发到手机日历上。',
+    detail: '这是什么：把计划铺成一张时间网格的排期工具 —— 纵轴是日期、横轴是时间，一屏能排下好几个月。给谁用：排项目、排课表、排行程的人。怎么用：点「+」新建计划就跳到时间轴上安排，周期、日程、分类、颜色都能配，哪里撞车、哪里太满会自动统计出来。计划存在自己的浏览器里，随时能导出成 Word、Excel、ics 或 json 备份，也能发到手机日历上。',
     shots: ['/assets/webhub/chronogrid-cover.jpg', '/assets/webhub/chronogrid-1.jpg', '/assets/webhub/chronogrid-2.jpg', '/assets/webhub/chronogrid-3.jpg']
   }
 ];
@@ -1744,7 +1755,52 @@ app.delete('/api/webhub/:id', rateLimit('write'), authRequired, (req, res) => {
     return res.status(403).json({ error: '只能删自己发的' });
   }
   parseShots(row.shots).forEach(dropWebHubFile);
+  db.prepare('DELETE FROM webhub_comments WHERE webhub_id = ?').run(id);
   db.prepare('DELETE FROM webhub_items WHERE id = ?').run(id);
+  res.json({ ok: true });
+});
+
+// ---- 评论区 ----
+// 读：跟 WebHub 一样要登录（条目本身就要登录才看得到）。
+app.get('/api/webhub/:id/comments', authRequired, (req, res) => {
+  const id = Number(req.params.id);
+  if (!db.prepare('SELECT id FROM webhub_items WHERE id = ?').get(id)) {
+    return res.status(404).json({ error: '这条不存在' });
+  }
+  const rows = db.prepare(
+    'SELECT id, webhub_id, user_id, username, body, created_at FROM webhub_comments WHERE webhub_id = ? ORDER BY id ASC'
+  ).all(id);
+  res.json({ comments: rows });
+});
+
+// 发一条：登录 + 有内容 + 不超长。
+app.post('/api/webhub/:id/comments', rateLimit('write'), authRequired, (req, res) => {
+  const id = Number(req.params.id);
+  if (!db.prepare('SELECT id FROM webhub_items WHERE id = ?').get(id)) {
+    return res.status(404).json({ error: '这条不存在' });
+  }
+  const body = String((req.body || {}).body || '').trim();
+  if (!body) return res.status(400).json({ error: '说点什么吧' });
+  if (body.length > 500) return res.status(400).json({ error: '评论不超过 500 字' });
+  const info = db.prepare(
+    'INSERT INTO webhub_comments (webhub_id, user_id, username, body, created_at) VALUES (?, ?, ?, ?, ?)'
+  ).run(id, req.user.id, String(req.user.username || ''), body, now());
+  const c = db.prepare(
+    'SELECT id, webhub_id, user_id, username, body, created_at FROM webhub_comments WHERE id = ?'
+  ).get(info.lastInsertRowid);
+  res.json({ ok: true, comment: c });
+});
+
+// 删一条：只有本人或管理员 —— 越权直接 403。
+app.delete('/api/webhub/:id/comments/:cid', rateLimit('write'), authRequired, (req, res) => {
+  const id = Number(req.params.id);
+  const cid = Number(req.params.cid);
+  const c = db.prepare('SELECT * FROM webhub_comments WHERE id = ? AND webhub_id = ?').get(cid, id);
+  if (!c) return res.status(404).json({ error: '评论不存在' });
+  if (Number(c.user_id) !== Number(req.user.id) && !isAdmin(req.user)) {
+    return res.status(403).json({ error: '只能删自己的评论' });
+  }
+  db.prepare('DELETE FROM webhub_comments WHERE id = ?').run(cid);
   res.json({ ok: true });
 });
 
@@ -1856,6 +1912,7 @@ app.post('/api/control/purge-user/:id', rateLimit('write'), authRequired, requir
     db.prepare('DELETE FROM ai_chats WHERE user_id = ?').run(uid);
     // WebHub 发布的条目也跟着走 —— 不然删号之后那儿留着一条孤儿行。
     db.prepare('DELETE FROM webhub_items WHERE user_id = ?').run(uid);
+    db.prepare('DELETE FROM webhub_comments WHERE user_id = ?').run(uid);
     // 这个号传的文件也一起清掉（WebHub 的截图走的就是这条路）——
     // 不然条目没了，图还在，谁拿到链接都能看。
     for (const f of db.prepare('SELECT id, path FROM files WHERE owner_id = ?').all(uid)) {

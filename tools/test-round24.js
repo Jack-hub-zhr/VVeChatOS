@@ -126,6 +126,34 @@ async function main() {
     assert.equal(gone.data.shots[0], mine.data.shots[1], '删掉封面以后下一张没顶上来');
   });
 
+  await step('评论：能发、能读、只有本人能删（别人 403）', async () => {
+    const r = await api('/api/webhub/' + myItemId + '/comments', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ body: '第27轮自检的评论' }) });
+    assert.equal(r.status, 200, '发评论失败：' + JSON.stringify(r.data));
+    const cid = r.data.comment && r.data.comment.id;
+    assert.ok(cid, '没返回评论 id');
+    const list = await api('/api/webhub/' + myItemId + '/comments', jh(token));
+    assert.equal(list.status, 200, '读评论失败');
+    assert.ok((list.data.comments || []).some(c => c.id === cid), '读不到刚发的评论');
+    const empty = await api('/api/webhub/' + myItemId + '/comments', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ body: '  ' }) });
+    assert.equal(empty.status, 400, '空评论没挡：' + empty.status);
+    const long = await api('/api/webhub/' + myItemId + '/comments', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ body: 'x'.repeat(501) }) });
+    assert.equal(long.status, 400, '超长评论没挡：' + long.status);
+    const noAuth = await api('/api/webhub/' + myItemId + '/comments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: '没登录' }) });
+    assert.equal(noAuth.status, 401, '没登录也能发评论：' + noAuth.status);
+    // 别人删 → 403
+    const B = 'r27b' + SUF;
+    await api('/api/register', jb({ username: B, password: PASS }));
+    const lb = await api('/api/login', jb({ username: B, password: PASS }));
+    const tb = lb.data && lb.data.token;
+    const other = await api('/api/webhub/' + myItemId + '/comments/' + cid, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + tb } });
+    assert.equal(other.status, 403, '别人删评论居然过了：' + other.status);
+    // 本人删 → 200
+    const mine = await api('/api/webhub/' + myItemId + '/comments/' + cid, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + token } });
+    assert.equal(mine.status, 200, '本人删评论被挡了：' + JSON.stringify(mine.data));
+    const gone = await api('/api/webhub/' + myItemId + '/comments', jh(token));
+    assert.ok(!(gone.data.comments || []).some(c => c.id === cid), '评论没删掉');
+  });
+
   console.log('\n[1] 浏览器端');
   const { proc, wsUrl } = await launch({ width: 1440, height: 900 });
   const { send, close } = await connect(wsUrl);
@@ -133,6 +161,11 @@ async function main() {
   const ev = async (e) => {
     const r = await send('Runtime.evaluate', { expression: 'JSON.stringify((()=>{try{return ' + e + '}catch(err){return {__err:String(err)}}})())', returnByValue: true, awaitPromise: true });
     const v = JSON.parse(r.result.value); if (v && v.__err) throw new Error(v.__err); return v;
+  };
+  // 异步表达式（IndexedDB / fetch）要用这个 —— ev() 那个包的是同步函数。
+  const evAsync = async (e) => {
+    const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true });
+    return r.result && r.result.value;
   };
   const shot = async (n) => {
     const s = await send('Page.captureScreenshot', {});
@@ -142,7 +175,7 @@ async function main() {
   // 刚部署完的实例还在冷启动，不等就会误判成「一张卡片都没有」。
   const waitCards = async (min = 1) => {
     for (let i = 0; i < 30; i++) {
-      const n = await ev("document.querySelectorAll('.webhub-row').length");
+      const n = await ev("document.querySelectorAll('.webhub-tile').length");
       if (n >= min) return n;
       await sleep(1000);
     }
@@ -186,7 +219,7 @@ async function main() {
     await ev("(()=>{const b=document.querySelector('.side-nav-item[data-pane=webhub]'); if(b) b.click(); return 1})()");
     await sleep(2000);
     await waitCards(4);
-    const s = await ev("(()=>{const c=[...document.querySelectorAll('.webhub-row')]; return {n:c.length, made:c.map(x=>{const m=x.querySelector('.webhub-made'); return m?{txt:m.textContent, size:getComputedStyle(m).fontSize, color:getComputedStyle(m).color}:null;})};})()");
+    const s = await ev("(()=>{const c=[...document.querySelectorAll('.webhub-tile')]; return {n:c.length, made:c.map(x=>{const m=x.querySelector('.webhub-made'); return m?{txt:m.textContent, size:getComputedStyle(m).fontSize, color:getComputedStyle(m).color}:null;})};})()");
     assert.ok(s.n >= 4, '条目数不对：' + s.n);
     for (const m of s.made) {
       assert.ok(m, '有条目没有「制作」标签');
@@ -200,7 +233,7 @@ async function main() {
   await step('点条目：详情层打开（封面按原图比例）', async () => {
     const before = await ev("document.querySelector('#webhub-detail').hidden");
     assert.equal(before, true, '详情层一开始是开着的');
-    await ev("(()=>{const c=document.querySelector('.webhub-row'); c.click(); return 1})()");
+    await ev("(()=>{const c=document.querySelector('.webhub-tile'); c.click(); return 1})()");
     await sleep(900);
     const s = await ev("(()=>{const d=document.querySelector('#webhub-detail'); const p=document.querySelector('#webhub-detail-panel'); const img=document.querySelector('#webhub-detail-img'); return {hidden:d.hidden, open:d.classList.contains('open'), title:(document.querySelector('#webhub-detail-title')||{}).textContent||'', more:(document.querySelector('#webhub-detail-more')||{}).textContent||'', fit:img?getComputedStyle(img).objectFit:'', tf:p?getComputedStyle(p).transform:''};})()");
     assert.equal(s.hidden, false, '详情层没打开');
@@ -211,33 +244,33 @@ async function main() {
     await shot('01-webhub-detail');
   });
 
-  await step('列表是 GitHub 那种一行一条：行间有分隔线', async () => {
-    const s = await ev("(()=>{const rows=[...document.querySelectorAll('.webhub-row')]; const cs=rows.map(r=>{const c=getComputedStyle(r); return {b:c.borderBottomWidth, t:Math.round(r.getBoundingClientRect().top), h:Math.round(r.getBoundingClientRect().height)};}); return {n:rows.length, cs:cs.slice(0,4)};})()");
+  await step('列表是方块网格：桌面一行四个，封面 1:1、圆角 20px', async () => {
+    const s = await ev("(()=>{const tiles=[...document.querySelectorAll('.webhub-tile')]; const tops=tiles.map(x=>Math.round(x.getBoundingClientRect().top)); const first=tops.filter(t=>t===tops[0]).length; const c=tiles[0].querySelector('.webhub-tile-cover'); const r=c.getBoundingClientRect(); const cs=getComputedStyle(c); const img=c.querySelector('img'); return {firstRow:first, n:tiles.length, w:Math.round(r.width), h:Math.round(r.height), rad:cs.borderRadius, fit:img?getComputedStyle(img).objectFit:''};})()");
     assert.ok(s.n >= 4, '条目太少：' + s.n);
-    for (const c of s.cs) {
-      assert.ok(parseFloat(c.b) >= 1, '行之间没有 1px 分隔线：' + JSON.stringify(c));
-    }
-    // 一行一条 —— 每条的行首都比上一条低
-    for (let i = 1; i < s.cs.length; i++) {
-      assert.ok(s.cs[i].t > s.cs[i-1].t, '条目不是一行一条（上下排的）：' + JSON.stringify(s.cs));
-    }
+    assert.equal(s.firstRow, 4, '第一行不是四个方块：' + s.firstRow);
+    assert.ok(Math.abs(s.w - s.h) <= 2, '封面不是 1:1：' + s.w + 'x' + s.h);
+    assert.equal(s.rad, '20px', '圆角不对：' + s.rad);
+    assert.equal(s.fit, 'cover', '封面不是自动裁：' + s.fit);
+    await shot('01e-webhub-grid');
   });
 
-  await step('标题是 GitHub 的链接蓝 + 粗体', async () => {
-    const s = await ev("(()=>{const t=document.querySelector('.webhub-card-title'); if(!t) return null; const c=getComputedStyle(t); return {color:c.color, weight:c.fontWeight, size:c.fontSize};})()");
-    assert.ok(s, '没有标题');
-    assert.equal(s.color, 'rgb(9, 105, 218)', '标题不是 GitHub 蓝 #0969da：' + s.color);
+  await step('标题在封面下面（不压图），官方徽标压在封面上', async () => {
+    const s = await ev("(()=>{const tile=document.querySelector('.webhub-tile'); const cover=tile.querySelector('.webhub-tile-cover').getBoundingClientRect(); const title=tile.querySelector('.webhub-tile-title'); const tr=title.getBoundingClientRect(); const badge=tile.querySelector('.webhub-official'); const br=badge?badge.getBoundingClientRect():null; const cs=getComputedStyle(title); return {below:tr.top >= cover.bottom - 1, weight:cs.fontWeight, badge:!!badge, badgeOnCover: br ? (br.top >= cover.top - 1 && br.left >= cover.left - 1 && br.bottom <= cover.bottom + 1) : false};})()");
+    assert.ok(s.below, '标题压在封面上了');
     assert.ok(Number(s.weight) >= 600, '标题不粗：' + s.weight);
+    assert.ok(s.badge, '没有官方徽标');
+    assert.ok(s.badgeOnCover, '官方徽标没压在封面左上角');
   });
 
-  await step('缩略图 56×56、圆角 8px', async () => {
-    const s = await ev("(()=>{const t=document.querySelector('.webhub-thumb'); if(!t) return null; const c=getComputedStyle(t); const img=t.querySelector('img'); return {w:c.width, h:c.height, r:c.borderRadius, fit:img?getComputedStyle(img).objectFit:''};})()");
-    assert.ok(s, '没有缩略图');
-    assert.equal(s.w, '56px', '缩略图宽度不对：' + s.w);
-    assert.equal(s.h, '56px', '缩略图高度不对：' + s.h);
-    assert.equal(s.r, '8px', '圆角不对：' + s.r);
-    assert.equal(s.fit, 'cover', '缩略图不是自动裁：' + s.fit);
+  await step('详情层整屏铺满：桌面左图右字两栏', async () => {
+    const s = await ev("(()=>{const d=document.querySelector('#webhub-detail'); const p=document.querySelector('#webhub-detail-panel'); const lay=document.querySelector('.webhub-detail-layout'); const r=p.getBoundingClientRect(); const cs=getComputedStyle(lay); return {hidden:d.hidden, w:Math.round(r.width), vw:innerWidth, cols:cs.gridTemplateColumns.split(' ').length, left:!!document.querySelector('.webhub-detail-left'), right:!!document.querySelector('.webhub-detail-right')};})()");
+    assert.equal(s.hidden, false, '详情层没打开');
+    assert.ok(s.w >= s.vw - 2, '详情没有铺满全屏：' + s.w + ' / ' + s.vw);
+    assert.equal(s.cols, 2, '桌面不是左图右字两栏：' + s.cols);
+    assert.ok(s.left && s.right, '左右两栏少了一栏');
   });
+
+
 
   await step('官方徽标是低调的小标签（描边，不是实心药丸）', async () => {
     const s = await ev("(()=>{const b=document.querySelector('.webhub-official'); if(!b) return null; const c=getComputedStyle(b); return {txt:b.textContent.trim(), border:c.borderTopWidth, bg:c.backgroundColor, radius:c.borderRadius};})()");
@@ -268,12 +301,61 @@ async function main() {
     await sleep(400);
   });
 
+  await step('评论：发一条 → 显示出来 → 删掉', async () => {
+    const before = await ev("document.querySelectorAll('#webhub-comments-list .webhub-comment').length");
+    await ev("(()=>{const i=document.querySelector('#webhub-comment-input'); if(i) i.value='第27轮自检的评论'; const f=document.querySelector('#webhub-comment-form'); if(f) f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); return 1})()");
+    await sleep(1800);
+    const s = await ev("(()=>{const cs=[...document.querySelectorAll('#webhub-comments-list .webhub-comment')]; return {n:cs.length, txt:cs.map(x=>x.textContent).join('|')};})()");
+    assert.equal(s.n, before + 1, '评论没显示出来：' + s.n + ' / ' + before);
+    assert.ok(/第27轮自检的评论/.test(s.txt), '评论内容不对：' + s.txt);
+    await ev("(()=>{const cs=[...document.querySelectorAll('#webhub-comments-list .webhub-comment')]; const mine=cs.find(x=>/第27轮自检的评论/.test(x.textContent)); const b=mine&&mine.querySelector('.webhub-comment-del'); if(b) b.click(); return !!b})()");
+    await sleep(1500);
+    const after = await ev("document.querySelectorAll('#webhub-comments-list .webhub-comment').length");
+    assert.equal(after, before, '评论没删掉：' + after + ' / ' + before);
+  });
+
   await step('ESC 关掉详情层', async () => {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(700);
     const s = await ev("document.querySelector('#webhub-detail').hidden");
     assert.equal(s, true, 'ESC 没关上');
+  });
+
+  let whBackup = '';
+  await step('本地备份：条目进 IndexedDB，导出的 JSON 带条目和封面', async () => {
+    const cached = await evAsync("(async()=>{const db=await new Promise((res,rej)=>{const rq=indexedDB.open('vve-webhub',1); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error);}); return await new Promise((res)=>{const tx=db.transaction('items','readonly'); const rq=tx.objectStore('items').getAll(); rq.onsuccess=()=>res((rq.result||[]).length); rq.onerror=()=>res(-1);});})()");
+    assert.ok(cached >= 4, '本地缓存里没有条目：' + cached);
+    // 把 anchor.click 拦下来 —— 导出是个下载，测试里拿不到文件，就把 blob 本身取回来。
+    await ev("(()=>{window.__dl=null; if(!window.__dlPatched){window.__dlPatched=1; window.__oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ window.__dl={href:this.href,name:this.download}; }; const ocu=URL.createObjectURL; URL.createObjectURL=function(b){ window.__blob=b; return ocu.call(URL,b); };} return 1})()");
+    await ev("(()=>{const b=document.querySelector('#webhub-backup-dl'); if(b) b.click(); return 1})()");
+    await sleep(3000);
+    const dl = await ev("window.__dl");
+    assert.ok(dl && dl.href, '点「下载本地备份」没导出');
+    assert.ok(/json$/.test(dl.name || ''), '导出的文件名不对：' + dl.name);
+    const txt = await evAsync("new Promise(r=>{const fr=new FileReader(); fr.onload=()=>r(String(fr.result||'')); fr.onerror=()=>r(''); fr.readAsText(window.__blob);})");
+    let data = null;
+    try { data = JSON.parse(txt); } catch (e) {}
+    assert.ok(data && Array.isArray(data.items) && data.items.length >= 4, '导出的 JSON 里没有条目：' + String(txt).slice(0, 120));
+    assert.ok(data.covers && Object.keys(data.covers).length >= 1, '导出的 JSON 里没有封面图');
+    whBackup = txt;
+  });
+
+  await step('从备份文件恢复：清空缓存再喂回去，条目回来了', async () => {
+    const TMP = process.env.WH_TMP || '/workspace/tmp';
+    fs.mkdirSync(TMP, { recursive: true });
+    const f = path.join(TMP, 'vve-webhub-backup.json');
+    fs.writeFileSync(f, whBackup || '{}');
+    const cleared = await evAsync("(async()=>{const db=await new Promise((res,rej)=>{const rq=indexedDB.open('vve-webhub',1); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error);}); await new Promise((res)=>{const tx=db.transaction('items','readwrite'); tx.objectStore('items').clear(); tx.oncomplete=()=>res(); tx.onerror=()=>res();}); return await new Promise((res)=>{const tx=db.transaction('items','readonly'); const rq=tx.objectStore('items').getAll(); rq.onsuccess=()=>res((rq.result||[]).length); rq.onerror=()=>res(-1);});})()");
+    assert.equal(cleared, 0, '本地缓存没清空：' + cleared);
+    await send('DOM.enable');
+    const doc = await send('DOM.getDocument', { depth: -1 });
+    const node = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#webhub-backup-file' });
+    await send('DOM.setFileInputFiles', { files: [f], nodeId: node.nodeId });
+    await sleep(3000);
+    const n = await evAsync("(async()=>{const db=await new Promise((res,rej)=>{const rq=indexedDB.open('vve-webhub',1); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error);}); return await new Promise((res)=>{const tx=db.transaction('items','readonly'); const rq=tx.objectStore('items').getAll(); rq.onsuccess=()=>res((rq.result||[]).length); rq.onerror=()=>res(-1);});})()");
+    assert.ok(n >= 4, '恢复后本地缓存里没有条目：' + n);
+    await ev("(()=>{if(window.__oc) HTMLAnchorElement.prototype.click=window.__oc; return 1})()");
   });
 
   await step('发布弹窗只有网址、说明、截图三样（没有源码字段）', async () => {
@@ -341,23 +423,23 @@ async function main() {
     assert.ok(s, '没切到 WebHub');
   });
 
-  await step('WebHub 一行一条（手机上也是）', async () => {
+  await step('WebHub 方块网格（手机上一行三个）', async () => {
     const cnt = await waitCards(4);
     assert.ok(cnt >= 4, '条目没加载出来：' + cnt);
-    const s = await ev("(()=>{const rows=[...document.querySelectorAll('.webhub-row')]; const tops=rows.map(x=>Math.round(x.getBoundingClientRect().top)); const first=tops.filter(t=>t===tops[0]); const thumb=rows[0]&&rows[0].querySelector('.webhub-thumb'); const meta=rows[0]&&rows[0].querySelector('.webhub-meta'); return {firstRow:first.length, n:tops.length, thumb:thumb?getComputedStyle(thumb).width:'', metaTop:meta?Math.round(meta.getBoundingClientRect().top):0, rowTop:rows[0]?Math.round(rows[0].getBoundingClientRect().top):0};})()");
-    assert.equal(s.firstRow, 1, '第一行不止一个：' + s.firstRow);
-    assert.equal(s.thumb, '44px', '手机端缩略图不是 44px：' + s.thumb);
-    assert.ok(s.metaTop > s.rowTop, '元数据没有折到标题下面：' + s.metaTop + ' vs ' + s.rowTop);
+    const s = await ev("(()=>{const tiles=[...document.querySelectorAll('.webhub-tile')]; const tops=tiles.map(x=>Math.round(x.getBoundingClientRect().top)); const first=tops.filter(t=>t===tops[0]).length; const cover=tiles[0]&&tiles[0].querySelector('.webhub-tile-cover'); const r=cover?cover.getBoundingClientRect():{width:0,height:0}; return {firstRow:first, n:tiles.length, w:Math.round(r.width), h:Math.round(r.height)};})()");
+    assert.equal(s.firstRow, 3, '手机端第一行不是三个方块：' + s.firstRow);
+    assert.ok(Math.abs(s.w - s.h) <= 2, '手机端封面不是 1:1：' + s.w + 'x' + s.h);
   });
 
   await step('点条目占满全屏 + 翻面动画', async () => {
     await waitCards(1);
-    await ev("(()=>{const c=document.querySelector('.webhub-row'); if(c) c.click(); return 1})()");
+    await ev("(()=>{const c=document.querySelector('.webhub-tile'); if(c) c.click(); return 1})()");
     await sleep(900);
-    const s = await ev("(()=>{const d=document.querySelector('#webhub-detail'); const p=document.querySelector('#webhub-detail-panel'); const r=p.getBoundingClientRect(); return {hidden:d.hidden, w:Math.round(r.width), vw:window.innerWidth, rad:getComputedStyle(p).borderRadius};})()");
+    const s = await ev("(()=>{const d=document.querySelector('#webhub-detail'); const p=document.querySelector('#webhub-detail-panel'); const lay=document.querySelector('.webhub-detail-layout'); const r=p.getBoundingClientRect(); return {hidden:d.hidden, w:Math.round(r.width), vw:window.innerWidth, rad:getComputedStyle(p).borderRadius, cols:getComputedStyle(lay).gridTemplateColumns.split(' ').length};})()");
     assert.equal(s.hidden, false, '详情没打开');
     assert.ok(s.w >= s.vw - 2, '详情没有占满全屏：' + s.w + ' / ' + s.vw);
     assert.equal(s.rad, '0px', '全屏了还有圆角：' + s.rad);
+    assert.equal(s.cols, 1, '手机上不是上下堆叠的一栏：' + s.cols);
     await shot('02-mobile-webhub-detail');
     await ev("(()=>{document.querySelector('#webhub-detail-close').click(); return 1})()");
     await sleep(600);
@@ -377,7 +459,7 @@ async function main() {
     let after = null;
     for (let i = 0; i < 45; i++) {
       await sleep(1000);
-      after = await ev("(()=>{const b=document.querySelector('.jb-translate'); const body=document.querySelector('.webhub-row-main'); return {label:b?(b.textContent||'').trim():'', text:(body&&body.textContent)||''};})()");
+      after = await ev("(()=>{const b=document.querySelector('.jb-translate'); const body=document.querySelector('.webhub-tile'); return {label:b?(b.textContent||'').trim():'', text:(body&&body.textContent)||''};})()");
       if (/Show the original|显示原文/.test(after.label)) break;
     }
     assert.ok(/Show the original|显示原文/.test(after.label), '翻译没完成：' + after.label + ' / ' + after.text.slice(0, 60));

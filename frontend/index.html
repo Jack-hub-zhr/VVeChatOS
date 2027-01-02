@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#4C6FFF" />
   <title>VVeChat</title>
-  <link rel="stylesheet" href="style.css?v=20270101d" />
+  <link rel="stylesheet" href="style.css?v=20270101e" />
   <!-- 玻璃质感视觉层（普通毛玻璃；折射引擎已移除） -->
   <link rel="stylesheet" href="glass.css?v=20270101c" />
   <!-- HIG 层：磨砂玻璃的材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
@@ -648,6 +648,19 @@
                   <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
                 </svg>
               </button>
+              <button type="button" class="icon-btn icon-btn-sm webhub-backup-dl" id="webhub-backup-dl"
+                title="下载本地备份" data-i18n-title="webhub_backup_dl" data-i18n-aria="webhub_backup_dl">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 4v10"/><path d="M8.5 10.5L12 14l3.5-3.5"/><path d="M5 19h14"/>
+                </svg>
+              </button>
+              <button type="button" class="icon-btn icon-btn-sm webhub-backup-up" id="webhub-backup-up"
+                title="从备份文件恢复" data-i18n-title="webhub_backup_up" data-i18n-aria="webhub_backup_up">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 14V4"/><path d="M8.5 7.5L12 4l3.5 3.5"/><path d="M5 19h14"/>
+                </svg>
+              </button>
+              <input id="webhub-backup-file" type="file" accept="application/json,.json" class="hidden" />
             </header>
             <div class="webhub-grid" id="webhub-grid"></div>
           </div>
@@ -1007,8 +1020,8 @@
     </div>
   </div>
 
-  <!-- WebHub 条目详情：点一下条目就进来。
-       上面是图集（最多 9 张，第一张是封面），左右箭头翻看，下面是缩略图条。 -->
+  <!-- WebHub 条目详情：点一下方块，整屏展开。
+       桌面：左边图集，右边文字 + 评论区；手机：上下堆叠。 -->
   <div class="webhub-detail" id="webhub-detail" role="dialog" aria-modal="true" hidden>
     <div class="webhub-detail-panel" id="webhub-detail-panel">
       <button type="button" class="webhub-detail-close" id="webhub-detail-close" data-i18n-aria="close">
@@ -1016,22 +1029,37 @@
           <line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>
         </svg>
       </button>
-      <div class="webhub-detail-media" id="webhub-detail-media">
-        <button type="button" class="webhub-gallery-nav webhub-gallery-prev" id="webhub-gallery-prev" data-i18n-aria="webhub_prev" aria-label="prev">‹</button>
-        <img id="webhub-detail-img" alt="" />
-        <button type="button" class="webhub-gallery-nav webhub-gallery-next" id="webhub-gallery-next" data-i18n-aria="webhub_next" aria-label="next">›</button>
-      </div>
-      <div class="webhub-gallery-strip hidden" id="webhub-gallery-strip"></div>
-      <div class="webhub-detail-body">
-        <div class="webhub-detail-author" id="webhub-detail-author"></div>
-        <h3 class="webhub-detail-title" id="webhub-detail-title"></h3>
-        <p class="webhub-detail-desc" id="webhub-detail-desc"></p>
-        <div class="webhub-detail-more" id="webhub-detail-more"></div>
-        <div class="webhub-detail-tools" id="webhub-detail-tools" hidden>
-          <input id="webhub-shot-file" type="file" accept="image/*" class="hidden" />
-          <button type="button" class="webhub-addshot" id="webhub-addshot" data-i18n="webhub_add_shot">加一张图</button>
+      <div class="webhub-detail-layout">
+        <div class="webhub-detail-left">
+          <div class="webhub-detail-media" id="webhub-detail-media">
+            <button type="button" class="webhub-gallery-nav webhub-gallery-prev" id="webhub-gallery-prev" data-i18n-aria="webhub_prev" aria-label="prev">‹</button>
+            <img id="webhub-detail-img" alt="" />
+            <button type="button" class="webhub-gallery-nav webhub-gallery-next" id="webhub-gallery-next" data-i18n-aria="webhub_next" aria-label="next">›</button>
+          </div>
+          <div class="webhub-gallery-strip hidden" id="webhub-gallery-strip"></div>
         </div>
-        <a class="webhub-detail-open" id="webhub-detail-open" target="_blank" rel="noopener noreferrer" data-i18n="webhub_open_site">打开网站</a>
+        <div class="webhub-detail-right">
+          <div class="webhub-detail-body">
+            <div class="webhub-detail-author" id="webhub-detail-author"></div>
+            <h3 class="webhub-detail-title" id="webhub-detail-title"></h3>
+            <p class="webhub-detail-desc" id="webhub-detail-desc"></p>
+            <div class="webhub-detail-more" id="webhub-detail-more"></div>
+            <div class="webhub-detail-tools" id="webhub-detail-tools" hidden>
+              <input id="webhub-shot-file" type="file" accept="image/*" class="hidden" />
+              <button type="button" class="webhub-addshot" id="webhub-addshot" data-i18n="webhub_add_shot">加一张图</button>
+            </div>
+            <a class="webhub-detail-open" id="webhub-detail-open" target="_blank" rel="noopener noreferrer" data-i18n="webhub_open_site">打开网站</a>
+          </div>
+          <section class="webhub-comments" id="webhub-comments">
+            <div class="webhub-comments-head" data-i18n="webhub_comments">评论</div>
+            <div class="webhub-comments-list" id="webhub-comments-list"></div>
+            <form class="webhub-comment-form" id="webhub-comment-form">
+              <input id="webhub-comment-input" type="text" maxlength="500" autocomplete="off"
+                data-i18n-ph="webhub_comment_ph" placeholder="说点什么…" />
+              <button type="submit" id="webhub-comment-send" data-i18n="webhub_comment_send">发送</button>
+            </form>
+          </section>
+        </div>
       </div>
     </div>
   </div>
@@ -1266,6 +1294,6 @@
   })();
   </script>
   <!-- 液态玻璃引擎：折射 + 果冻物理 + 体积光 + 光照互通 -->
-  <script src="app.js?v=20270101d"></script>
+  <script src="app.js?v=20270101e"></script>
 </body>
 </html>

@@ -137,6 +137,17 @@
       webhub_next: '下一张',
       webhub_add_shot: '加一张图',
       webhub_del_shot: '删掉这张',
+      webhub_comments: '评论',
+      webhub_comment_ph: '说点什么…',
+      webhub_comment_send: '发送',
+      webhub_comment_empty: '还没有评论，来说第一句',
+      webhub_comment_del: '删掉这条',
+      webhub_comment_failed: '评论发不出去',
+      webhub_backup_dl: '下载本地备份',
+      webhub_backup_up: '从备份文件恢复',
+      webhub_backup_done: '本地备份已下载',
+      webhub_backup_restored: '本地备份已恢复',
+      webhub_backup_bad: '这个备份文件读不了',
       translate_by_jackybot: 'Translate by JackyBot',
       translate_working: 'JackyBot 正在翻译…',
       translate_failed: '翻译没成功，等会儿再试',
@@ -652,6 +663,17 @@
       webhub_next: 'Next',
       webhub_add_shot: 'Add a picture',
       webhub_del_shot: 'Remove this picture',
+      webhub_comments: 'Comments',
+      webhub_comment_ph: 'Say something…',
+      webhub_comment_send: 'Send',
+      webhub_comment_empty: 'No comments yet — say the first one',
+      webhub_comment_del: 'Delete this comment',
+      webhub_comment_failed: 'Could not post the comment',
+      webhub_backup_dl: 'Download local backup',
+      webhub_backup_up: 'Restore from a backup file',
+      webhub_backup_done: 'Local backup downloaded',
+      webhub_backup_restored: 'Local backup restored',
+      webhub_backup_bad: 'That backup file cannot be read',
       translate_by_jackybot: 'Translate by JackyBot',
       translate_working: 'JackyBot is translating…',
       translate_failed: 'Translation did not go through, try again later',
@@ -4505,10 +4527,16 @@
   const WEBHUB_MAX_SHOTS = 9;
 
   async function loadWebHub() {
+    // 本地先开：缓存里有什么先显示什么 —— 服务器才是权威，缓存只管秒开。
+    if (!WEBHUB.items.length) {
+      const cached = await whAll('items');
+      if (cached.length) { WEBHUB.items = cached; renderWebHub(); }
+    }
     try {
       const r = await api('/webhub');
       WEBHUB.items = r.items || [];
       renderWebHub();
+      whCacheItems(WEBHUB.items);   // 后台存一份到本地（服务器清库也不怕）
     } catch (e) {
       console.error('[VVeChat] webhub failed:', e && e.message);
     }
@@ -4638,7 +4666,7 @@
     return '';
   }
 
-  // 列表：照着 GitHub 的仓库列表 —— 一行一条。
+  // 列表：方块网格 —— 桌面一行四个，手机一行三个。
   function renderWebHub() {
     const grid = $('#webhub-grid');
     if (!grid) return;
@@ -4647,33 +4675,26 @@
       return;
     }
     grid.innerHTML = WEBHUB.items.map((it, i) => {
-      const thumb = it.cover
-        ? '<span class="webhub-thumb"><img class="webhub-cover" src="' + escapeHtml(it.cover) + '" alt="" loading="lazy" /></span>'
-        : '<span class="webhub-thumb"></span>';
-      // 整行是个链接（跳到那个网站）—— 但点行是进详情层，
-      // 只有「打开网站 ↗」那一下才真的跳走。
-      return '<a class="webhub-row" href="' + escapeHtml(it.url) + '" target="_blank" rel="noopener noreferrer" data-webhub-idx="' + i + '">' +
-        thumb +
-        '<span class="webhub-row-main">' +
-          '<span class="webhub-row-head">' +
-            '<span class="webhub-card-title">' + escapeHtml(it.title || it.url) + '</span>' +
-            webHubBadge(it) +
-          '</span>' +
-          '<span class="webhub-card-desc">' + escapeHtml(it.desc || '') + '</span>' +
+      const cover = it.cover
+        ? '<img class="webhub-tile-img" src="' + escapeHtml(it.cover) + '" data-src="' + escapeHtml(it.cover) + '" alt="" loading="lazy" />'
+        : '';
+      // 整个方块是个链接 —— 点它是进详情层，右上角那个 ↗ 才真的跳去网站。
+      return '<a class="webhub-tile" href="' + escapeHtml(it.url) + '" target="_blank" rel="noopener noreferrer" data-webhub-idx="' + i + '">' +
+        '<span class="webhub-tile-cover">' + cover +
+          '<span class="webhub-tile-badge">' + webHubBadge(it) + '</span>' +
+          '<span class="webhub-tile-open" data-open="1" title="' + escapeHtml(t('webhub_open_site')) + '">↗</span>' +
         '</span>' +
-        '<span class="webhub-meta">' +
-          webHubAuthor(it) +
-          '<span class="webhub-meta-date">' + webHubDay(it.created_at) + '</span>' +
-          '<span class="webhub-meta-open">' + escapeHtml(t('webhub_open_site')) + ' ↗</span>' +
-        '</span>' +
+        '<span class="webhub-tile-title">' + escapeHtml(it.title || it.url) + '</span>' +
+        '<span class="webhub-tile-desc">' + escapeHtml(it.desc || '') + '</span>' +
+        '<span class="webhub-tile-by">' + webHubAuthor(it) + '</span>' +
         '</a>';
     }).join('');
     // 英文界面下每条挂一条翻译条（标题 + 说明一起翻）。
-    $$('.webhub-row', grid).forEach((row) => {
-      const it = WEBHUB.items[Number(row.dataset.webhubIdx)];
+    $$('.webhub-tile', grid).forEach((tile) => {
+      const it = WEBHUB.items[Number(tile.dataset.webhubIdx)];
       if (!it) return;
-      const titleEl = row.querySelector('.webhub-card-title');
-      const descEl = row.querySelector('.webhub-card-desc');
+      const titleEl = tile.querySelector('.webhub-tile-title');
+      const descEl = tile.querySelector('.webhub-tile-desc');
       if (!titleEl || !descEl) return;
       attachTranslateBar(descEl, (it.title || '') + '\n' + (it.desc || ''), (en) => {
         // 译文整段放进说明里，标题保留产品名。
@@ -4681,13 +4702,14 @@
         descEl.textContent = en;
       });
     });
+    whPaintCovers(grid);
   }
 
-  // 点条目 → 进详情层。
-  function openWebHubDetail(item) {
+  // 点方块 → 整屏展开（FLIP：从方块那个位置长出来）。
+  function openWebHubDetail(item, fromRect) {
     const box = $('#webhub-detail');
     if (!box || !item) return;
-    WEBHUB.detail = { item: item, idx: 0 };
+    WEBHUB.detail = { item: item, idx: 0, rect: fromRect || null };
     const titleEl = $('#webhub-detail-title');
     if (titleEl) titleEl.textContent = item.title || item.url;
     const descEl = $('#webhub-detail-desc');
@@ -4706,8 +4728,24 @@
     const open = $('#webhub-detail-open');
     if (open) { open.href = item.url; open.textContent = t('webhub_open_site'); }
     paintWebHubGallery();
+    paintWebHubComments();
+    const cin = $('#webhub-comment-input');
+    if (cin) cin.value = '';
     box.hidden = false;
-    // 下一帧再上 .open —— 翻面的动画要真的跑起来才有味道。
+    // FLIP：先把面板缩回方块那个位置，下一帧再放开 —— 看着就是从方块里长出来的。
+    const panel = $('#webhub-detail-panel');
+    if (panel && fromRect) {
+      const pr = panel.getBoundingClientRect();
+      const sc = pr.width ? fromRect.width / pr.width : 1;
+      panel.style.transition = 'none';
+      panel.style.transformOrigin = 'top left';
+      panel.style.transform = 'translate(' + (fromRect.left - pr.left) + 'px,' + (fromRect.top - pr.top) + 'px) scale(' + sc + ')';
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        panel.style.transition = '';
+        panel.style.transform = '';
+      }));
+    }
+    // 下一帧再上 .open —— 展开的动画要真的跑起来才有味道。
     requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('open')));
     if (more) attachTranslateBar(more, item.detail || '', (en) => { more.textContent = en; });
   }
@@ -4798,8 +4836,199 @@
   function closeWebHubDetail() {
     const box = $('#webhub-detail');
     if (!box || box.hidden) return;
+    const d = WEBHUB.detail;
+    const panel = $('#webhub-detail-panel');
+    // 收回方块的位置（方块还在就缩回去，不在就淡出）。
+    if (panel && d && d.rect) {
+      const pr = panel.getBoundingClientRect();
+      const sc = pr.width ? d.rect.width / pr.width : 1;
+      panel.style.transition = 'none';
+      panel.style.transformOrigin = 'top left';
+      panel.style.transform = 'translate(' + (d.rect.left - pr.left) + 'px,' + (d.rect.top - pr.top) + 'px) scale(' + sc + ')';
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        panel.style.transition = '';
+        panel.style.transform = '';
+      }));
+    }
     box.classList.remove('open');
-    setTimeout(() => { box.hidden = true; }, 320);
+    setTimeout(() => {
+      box.hidden = true;
+      if (panel) { panel.style.transition = ''; panel.style.transform = ''; }
+    }, 380);
+  }
+
+  // ---- 评论区 ----
+  // 读：跟 WebHub 一样要登录。发：要登录。删：只有本人（或管理员）。
+  async function paintWebHubComments() {
+    const d = WEBHUB.detail;
+    const list = $('#webhub-comments-list');
+    if (!d || !list || !d.item.id) return;
+    const id = d.item.id;
+    let cs = [];
+    try {
+      const r = await api('/webhub/' + id + '/comments');
+      cs = r.comments || [];
+    } catch (e) { cs = []; }
+    // 等的过程中可能已经关掉了或者切到别的条目 —— 那就别画了。
+    if (!WEBHUB.detail || WEBHUB.detail.item.id !== id) return;
+    if (!cs.length) {
+      list.innerHTML = '<div class="webhub-comments-empty">' + escapeHtml(t('webhub_comment_empty')) + '</div>';
+      return;
+    }
+    const me = state.user ? Number(state.user.id) : 0;
+    list.innerHTML = cs.map((c) => {
+      const own = Number(c.user_id) === me;
+      const del = (own || isJack())
+        ? '<button type="button" class="webhub-comment-del" data-cid="' + c.id + '" aria-label="' + escapeHtml(t('webhub_comment_del')) + '">×</button>'
+        : '';
+      return '<div class="webhub-comment">' +
+        '<span class="avatar sm">' + avatarInner({ username: c.username }, 22) + '</span>' +
+        '<span class="webhub-comment-main">' +
+          '<span class="webhub-comment-head"><b>' + escapeHtml(c.username || '') + '</b>' +
+            '<span class="webhub-comment-time">' + webHubDay(c.created_at) + '</span>' + del +
+          '</span>' +
+          '<span class="webhub-comment-body">' + escapeHtml(c.body) + '</span>' +
+        '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  // ---- 本地备份 ----
+  // 服务器才是权威；这里只管两件事：打开时秒开（不用等服务器），
+  // 以及线上没持久磁盘、服务器清库以后，条目和封面图还在这台机器上。
+  const WH_IDB = 'vve-webhub';
+  let _whDb = null;
+  function whDb() {
+    if (_whDb !== null) return _whDb;
+    _whDb = new Promise((res) => {
+      try {
+        const rq = indexedDB.open(WH_IDB, 1);
+        rq.onupgradeneeded = () => {
+          const db = rq.result;
+          if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('covers')) db.createObjectStore('covers', { keyPath: 'url' });
+        };
+        rq.onsuccess = () => res(rq.result);
+        rq.onerror = () => res(null);
+      } catch (_) { res(null); }
+    });
+    return _whDb;
+  }
+  async function whPut(store, val) {
+    const db = await whDb();
+    if (!db) return false;
+    return new Promise((res) => {
+      try {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(val);
+        tx.oncomplete = () => res(true);
+        tx.onerror = () => res(false);
+      } catch (_) { res(false); }
+    });
+  }
+  async function whAll(store) {
+    const db = await whDb();
+    if (!db) return [];
+    return new Promise((res) => {
+      try {
+        const tx = db.transaction(store, 'readonly');
+        const rq = tx.objectStore(store).getAll();
+        rq.onsuccess = () => res(rq.result || []);
+        rq.onerror = () => res([]);
+      } catch (_) { res([]); }
+    });
+  }
+  async function whGet(store, key) {
+    const db = await whDb();
+    if (!db) return null;
+    return new Promise((res) => {
+      try {
+        const tx = db.transaction(store, 'readonly');
+        const rq = tx.objectStore(store).get(key);
+        rq.onsuccess = () => res(rq.result || null);
+        rq.onerror = () => res(null);
+      } catch (_) { res(null); }
+    });
+  }
+  // 封面图存一份 —— 官方图在仓库里（跟着代码走），用户传的要自己留一份。
+  async function whCacheCover(url) {
+    if (!url || url.indexOf('/api/files/') !== 0) return;
+    const have = await whGet('covers', url);
+    if (have && have.blob) return;
+    try {
+      const headers = state.token ? { Authorization: 'Bearer ' + state.token } : {};
+      const r = await fetch(API_BASE + url, { headers: headers });
+      if (!r.ok) return;
+      await whPut('covers', { url: url, blob: await r.blob() });
+    } catch (_) {}
+  }
+  async function whCacheItems(items) {
+    for (const it of items || []) {
+      await whPut('items', it);
+      whCacheCover(it.cover);
+    }
+  }
+  // 封面优先用本地那份 —— 线上那张没了也不怕。
+  async function whPaintCovers(grid) {
+    for (const img of $$('.webhub-tile-img', grid)) {
+      const url = img.getAttribute('data-src') || '';
+      if (!url) continue;
+      const c = await whGet('covers', url);
+      if (c && c.blob) { img.src = URL.createObjectURL(c.blob); continue; }
+      img.addEventListener('error', async () => {
+        const cc = await whGet('covers', url);
+        if (cc && cc.blob) img.src = URL.createObjectURL(cc.blob);
+      }, { once: true });
+    }
+  }
+  function whBlobToDataURL(blob) {
+    return new Promise((res) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result || ''));
+      fr.onerror = () => res('');
+      fr.readAsDataURL(blob);
+    });
+  }
+  // 导出一份 JSON：条目 + 封面图（图转成 data URL，跟着文件一起走）。
+  async function webHubExport() {
+    const items = WEBHUB.items || [];
+    const covers = {};
+    for (const it of items) {
+      const url = it.cover;
+      if (!url) continue;
+      let c = await whGet('covers', url);
+      if (!c || !c.blob) { await whCacheCover(url); c = await whGet('covers', url); }
+      if (c && c.blob) covers[url] = await whBlobToDataURL(c.blob);
+    }
+    const blob = new Blob([JSON.stringify({ v: 1, at: Date.now(), items: items, covers: covers })], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'vvechat-webhub-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(t('webhub_backup_done'));
+  }
+  // 恢复：只恢复本地缓存 —— 服务器上的东西一个字都不动。
+  async function webHubImport(file) {
+    try {
+      const data = JSON.parse(await file.text());
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!items.length) throw new Error('empty');
+      for (const it of items) await whPut('items', it);
+      for (const url of Object.keys(data.covers || {})) {
+        try {
+          const blob = await (await fetch(data.covers[url])).blob();
+          await whPut('covers', { url: url, blob: blob });
+        } catch (_) {}
+      }
+      WEBHUB.items = items;
+      renderWebHub();
+      toast(t('webhub_backup_restored'));
+    } catch (e) {
+      toast(t('webhub_backup_bad'));
+    }
   }
 
   function openWebHub() {
@@ -8127,19 +8356,28 @@
     // WebHub：发布面板（网址 + 一句说明 + 截图）
     bindOnce($('#webhub-add'), 'click', openWebHubPublish);
     bindOnce($('#webhub-info'), 'click', () => replayGuide('webhub'));
+    // 本地备份：导出 / 恢复
+    bindOnce($('#webhub-backup-dl'), 'click', webHubExport);
+    bindOnce($('#webhub-backup-up'), 'click', () => $('#webhub-backup-file')?.click());
+    const whBackupFile = $('#webhub-backup-file');
+    if (whBackupFile) bindOnce(whBackupFile, 'change', () => {
+      const f = whBackupFile.files && whBackupFile.files[0];
+      whBackupFile.value = '';
+      if (f) webHubImport(f);
+    });
 
-    // 点条目 = 进详情层。整行本来是个链接（跳到那个网站），
-    // 但「打开网站 ↗」那一下要真的跳走 —— 所以那儿不拦。
+    // 点方块 = 整屏展开详情。右上角那个 ↗ 才真的跳去网站 —— 所以那儿不拦。
     const whGrid = $('#webhub-grid');
     if (whGrid) {
       bindOnce(whGrid, 'click', (e) => {
-        const row = e.target.closest('.webhub-row');
-        if (!row) return;
-        if (e.target.closest('.webhub-meta-open')) return;
+        const tile = e.target.closest('.webhub-tile');
+        if (!tile) return;
+        if (e.target.closest('[data-open]')) return;
         e.preventDefault();
-        const it = WEBHUB.items[Number(row.dataset.webhubIdx)];
+        const it = WEBHUB.items[Number(tile.dataset.webhubIdx)];
         if (!it) return;
-        openWebHubDetail(it);
+        const cover = tile.querySelector('.webhub-tile-cover');
+        openWebHubDetail(it, (cover || tile).getBoundingClientRect());
       });
     }
     const whDetail = $('#webhub-detail');
@@ -8173,6 +8411,36 @@
       const f = whShotFile.files && whShotFile.files[0];
       whShotFile.value = '';
       if (f) webHubAddShot(f);
+    });
+    // 评论区：发一条 / 删一条
+    const whCForm = $('#webhub-comment-form');
+    if (whCForm) bindOnce(whCForm, 'submit', async (e) => {
+      e.preventDefault();
+      const inp = $('#webhub-comment-input');
+      const d = WEBHUB.detail;
+      if (!inp || !d || !d.item.id) return;
+      const body = inp.value.trim();
+      if (!body) return;
+      try {
+        await api('/webhub/' + d.item.id + '/comments', { method: 'POST', body: { body: body } });
+        inp.value = '';
+        await paintWebHubComments();
+      } catch (err) {
+        toast(err.message || t('webhub_comment_failed'));
+      }
+    });
+    const whCList = $('#webhub-comments-list');
+    if (whCList) bindOnce(whCList, 'click', async (e) => {
+      const del = e.target.closest('.webhub-comment-del');
+      if (!del) return;
+      const d = WEBHUB.detail;
+      if (!d || !d.item.id) return;
+      try {
+        await api('/webhub/' + d.item.id + '/comments/' + del.dataset.cid, { method: 'DELETE' });
+        await paintWebHubComments();
+      } catch (err) {
+        toast(err.message || t('webhub_comment_failed'));
+      }
     });
 
     // 折叠菜单里的两个入口（手机端）：WebHub 和设置。
