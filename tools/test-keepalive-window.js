@@ -12,7 +12,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const {
-  inKeepaliveWindow, keepaliveActive, keepaliveEnabled, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS,
+  inKeepaliveWindow, keepaliveActive, keepaliveEnabled, KEEPALIVE_DEFAULTS,
 } = require('../keepalive-window.js');
 
 let pass = 0, fail = 0;
@@ -81,13 +81,14 @@ step('默认间隔 15 分钟 → 改 10 分钟(15 分钟卡在 Render 空闲阈�
   // 必须严格小于 Render 的 15 分钟空闲阈值,否则容器照样被停。
   assert.ok(KEEPALIVE_DEFAULTS.intervalMs < 15 * 60 * 1000, '间隔必须 < 15 分钟');
 });
-step('回落窗口仍是 20-22 = 每天 2 小时 ≈ 60 小时/月（周期末之后的省额度模式）', () => {
-  assert.strictEqual(KEEPALIVE_DEFAULTS.window, '20-22');
+step('默认窗口是 0-24 = 全天（用户要的就是「每 15 分钟保活」）', () => {
+  assert.strictEqual(KEEPALIVE_DEFAULTS.window, '0-24');
   const hours = [];
   for (let h = 0; h < 24; h++) if (inKeepaliveWindow(KEEPALIVE_DEFAULTS.window, at(h))) hours.push(h);
-  assert.deepStrictEqual(hours, [20, 21], '窗口不是 20 点和 21 点：' + JSON.stringify(hours));
-  const monthly = hours.length * 30;
-  assert.ok(monthly <= 600, '每月 ' + monthly + ' 小时，超过账本里的 600 小时上限');
+  assert.strictEqual(hours.length, 24, '窗口不是一整天：' + JSON.stringify(hours));
+  // 24/7 常驻一个月 ≈ 744 小时，免费额度 750 小时/月（整个 workspace 共享）。
+  const monthly = hours.length * 31;
+  assert.ok(monthly <= 750, '每月 ' + monthly + ' 小时，超出 750 的额度');
 });
 step('server.js 用的是这套默认值（不是又抄了一份字面量）', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
@@ -99,22 +100,32 @@ step('总闸：默认武装（不设任何环境变量也开着）', () => {
   assert.strictEqual(keepaliveEnabled(''), true);
 });
 
-console.log('\n[6] 2026-12-06 定的 24/7 全天候（只留 VVeChat）');
-step('本周期末之前：任何时刻都 ping（24/7）', () => {
+console.log('\n[6] 2027-01-02：写死的「全天候截止日」没了');
+step('0-24 恒真 —— 任意时刻都在窗口内', () => {
   for (let h = 0; h < 24; h++) {
-    assert.ok(keepaliveActive('20-22', atOn(2026, 11, 15, h)), '小时 ' + h + ' 应该在 24/7 期内');
+    assert.strictEqual(inKeepaliveWindow('0-24', at(h)), true, '小时 ' + h);
+    assert.strictEqual(inKeepaliveWindow('0-24', atOn(2027, 0, 2, h)), true, '2027-01-02 小时 ' + h);
   }
 });
-step('本周期末之后：回落到 20-22 窗口（1 月整月 24/7 必定爆额度）', () => {
+step('9-9 恒假 —— 空窗口就是永远不 ping', () => {
+  for (let h = 0; h < 24; h++) {
+    assert.strictEqual(inKeepaliveWindow('9-9', at(h)), false, '小时 ' + h);
+  }
+});
+step('22-6 跨零点：23:30 在窗口内，12:00 不在', () => {
+  assert.strictEqual(inKeepaliveWindow('22-6', new Date(Date.UTC(2027, 0, 15, 15, 30))), true);  // 北京 23:30
+  assert.strictEqual(inKeepaliveWindow('22-6', new Date(Date.UTC(2027, 0, 15, 4, 0))), false);   // 北京 12:00
+});
+step('keepaliveActive 只看窗口，没有「截止日之前无条件开」的分支', () => {
+  assert.strictEqual(keepaliveActive('0-24', atOn(2027, 0, 2, 12)), true);
   assert.strictEqual(keepaliveActive('20-22', atOn(2027, 0, 2, 12)), false);
   assert.strictEqual(keepaliveActive('20-22', atOn(2027, 0, 2, 20)), true);
-  assert.strictEqual(keepaliveActive('20-22', atOn(2027, 0, 2, 21)), true);
-  assert.strictEqual(keepaliveActive('20-22', atOn(2027, 0, 2, 23)), false);
 });
-step('截止点 = 2027-01-01 00:00 UTC（北京 08:00 额度重置那一刻）', () => {
-  assert.strictEqual(FULL_UNTIL_UTC, Date.UTC(2027, 0, 1, 0, 0));
-  // 12-31 24:00 UTC 之前都算 24/7 期
-  assert.ok(keepaliveActive('20-22', new Date(Date.UTC(2026, 11, 31, 23, 59))), '12-31 最后一分钟应该还在 24/7 期内');
+step('代码里不再有写死的截止日期（过期就会静默停摆）', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'keepalive-window.js'), 'utf8');
+  assert.ok(!/FULL_UNTIL_UTC/.test(src), 'keepalive-window.js 里还有写死的截止日');
+  const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.ok(!/FULL_UNTIL_UTC/.test(srv), 'server.js 里还在用写死的截止日');
 });
 step('keepalive.js（sidecar）跟 server.js 用同一个判断函数', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'keepalive.js'), 'utf8');

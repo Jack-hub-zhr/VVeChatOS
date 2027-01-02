@@ -26,14 +26,16 @@ function inKeepaliveWindow(window, date) {
   return from <= to ? (hour >= from && hour < to) : (hour >= from || hour < to);
 }
 
-// 本周期（2026-12）的临时措施：额度还够，就让保活全程开着。
-//   本周期 = 12-01 00:00 UTC ~ 12-31 24:00 UTC（北京 12-31 08:00 额度重置）。
-//   12-06 停掉另外两个服务（hbd-intelligent-lstm / forgecrew-studio）的保活之后，
-//   本 workspace 只剩 VVeChat 常驻：12 月单服务 24/7 ≈ 744h < 750h ——
-//   前提是别的服务保持休眠，一个都不能醒着。
-//   过了重置自动回到窗口 20-22 —— 否则每个月整月 24/7 都贴着 750 的顶。
-// shortcut: 截止日写死在这儿；想再长时间保活就把 FULL_UNTIL_UTC 往后挪，并重算那笔账。
-const FULL_UNTIL_UTC = Date.UTC(2027, 0, 1, 0, 0);   // = 2027-01-01 00:00 UTC = 北京 2027-01-01 08:00（额度重置那一刻）
+// 实际要不要 ping：只看窗口。
+//   以前这里还有一段「本周期末之前无条件 24/7」的特殊分支（截止日写死在
+//   2027-01-01）。那个日子一过，保活就悄悄回落成 20-22 的两小时窗口 —— 而
+//   一天里大多数时候并不在那两小时里，于是保活等于关了，容器该睡还是睡。
+//   额度是按自然月重置的，写死的截止日迟早又会过期（过期＝静默停摆），
+//   所以这里不再有任何截止日：要不要全天开着，直接写进 KEEPALIVE_WINDOW。
+function keepaliveActive(window, date) {
+  if (!date) return true;
+  return inKeepaliveWindow(window, date);
+}
 
 // 保活总闸：只有显式写 off / disabled 才关。
 //   2026-12-06 改：旧版把 KEEPALIVE=0 当成「关」,而 Render 环境里那个 0 是
@@ -47,25 +49,22 @@ function keepaliveEnabled(envValue, disabledValue) {
   return true;
 }
 
-// 实际要不要 ping：本周期末之前全程开，之后回到配置的窗口。
-function keepaliveActive(window, date) {
-  if (!date) return true;
-  if (date.getTime() < FULL_UNTIL_UTC) return true;
-  return inKeepaliveWindow(window, date);
-}
+
 
 // 默认值放这儿(而不是散在 server.js 里),好让自检能直接断言真实取值。
 //   intervalMs 10 分钟 —— Render 空闲 15 分钟就停容器,ping 正好 15 分钟是踩着阈值
 //     赛跑(容器照样睡)。10 分钟留 5 分钟余量,多几次 ping 不多烧实例小时。
-//   window     北京时间 20:00-22:00 —— 每天 2 小时 ≈ 60 小时/月(本周期末之后回落到它)
+//   window     0-24 = 北京时间一整天 —— 24/7 常驻一个月 ≈ 744 小时，
+//     而免费额度是 750 小时/月（99.2%）。750 是整个 workspace 的总额度，
+//     别的服务必须一直休眠，不然额度月中就烧光、服务被挂起。
+//     想省额度就把窗口写窄（例如 KEEPALIVE_WINDOW=8-23）。
 module.exports = {
   inKeepaliveWindow,
   keepaliveActive,
   keepaliveEnabled,
-  FULL_UNTIL_UTC,
   BEIJING_OFFSET_HOURS,
   KEEPALIVE_DEFAULTS: {
     intervalMs: 10 * 60 * 1000,
-    window: '20-22',
+    window: '0-24',
   },
 };

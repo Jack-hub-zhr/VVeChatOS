@@ -15,12 +15,14 @@
 | 预警 | **没有**。750 触顶是直接挂起，没有任何缓冲 |
 
 规则：workspace 内所有免费常驻服务的月耗合计 **≤ 750 小时，并保留至少 20% 缓冲（≤ 600 小时）**。
+**2027-01-02 起有个例外**：VVeChat 一个服务全天保活就要 744 小时（99.2%），缓冲被吃光 ——
+所以 workspace 里**别的服务必须一个都不许醒着**，一醒就提前烧穿。
 
 ## 二、当前账目
 
 | 服务 | 类型 | 是否常驻 | 预计月耗 | 保活方式 | 备注 |
 |---|---|---|---|---|---|
-| vvechat | Web Service | **2026-12-06 起 24/7 常驻**（本周期内） | 本周期 ≈ 744 小时（额度 750） | **服务端内置保活（默认武装，每 10 分钟一次，打公网地址）** | 唯一常驻的服务 |
+| vvechat | Web Service | **24/7 常驻**（窗口 `0-24`，无截止日） | ≈ 744 小时/月（额度 750，99.2%） | **服务端内置保活（默认武装，每 10 分钟一次，打公网地址）** | 唯一常驻的服务 |
 
 **常驻预算 = 1 个服务。** workspace 内不允许出现第二个 24/7 常驻的免费 Web Service。
 
@@ -33,7 +35,7 @@
 | 载体 | 状态 | 说明 |
 |---|---|---|
 | `server.js` 内置保活 | **24/7 全天候（默认武装，每 10 分钟一次）** | 主力。间隔从 15 分钟改成 10 分钟：Render 空闲阈值就是 15 分钟，ping 正好卡在 15 分钟是**踩线赛跑**，容器照样睡；10 分钟留 5 分钟余量。日志会打 `[keepalive] 生效: 24/7 全天候,还剩 N 天` 和额度预算行 |
-| `.github/workflows/vvechat-window-keepalive.yml` | **2026-12-06 已被 Agent 停用（disabled_manually）** | 原 cron `*/15 12-13` 只覆盖北京 20:00–21:59，且 GitHub 的高频 schedule 极不可靠（实测 5 小时窗口只触发 1 次）。24/7 靠服务端内置保活就够了；**Agent 改不了这个文件的 cron**（PAT 没有 `workflow` scope，Contents API 与 git tree API 都被拒） |
+| `.github/workflows/vvechat-window-keepalive.yml` | **2027-01-02 重新启用（active）** | cron 改成 `*/15 * * * *`（全天每 15 分钟一次），与服务端窗口 `0-24` 一致。PAT 没有 `workflow` scope —— 启停走 Actions API 就行，改 cron 直接在本仓库改文件 push（Contents API 会 404） |
 | **另两个服务的保活（已停）** | **2026-12-06 全部 disabled_manually** | `Jack-hub-zhr/intelligent-lstm` 的 `keepalive.yml`（打 hbd-intelligent-lstm.onrender.com）和 `Jack-hub-zhr/naodong-shigongdui` 的 `forgecrew-judging-keepalive.yml`（打 forgecrew-studio.onrender.com）—— 都已停。**这才是 12-06 额度吃紧的真正原因**：两个外部保活一直在把别的服务叫醒，750 小时的池子是 workspace 共享的 |
 | **Agent 定时任务** | **无（用户要求不再建）** | 2026-12-05 已删除最后一个 Minimax 定时任务。用户明确要求：以后不要再建任何 Agent 侧定时任务 |
 | **cron-job.org（站外）** | **需本人确认** | 用户在 cron-job.org 上建的外部保活任务（打 vvechat.onrender.com）。Agent 没有它的账号/接入，只能由本人查。**如果它是每 5 分钟一次，那 VVeChat 就是被站外流量叫醒的** —— 与 24/7 的目标一致，不必停；但若指向别的服务就要停 |
@@ -55,10 +57,9 @@
 保活是**烧额度最狠的动作**：免费服务 15 分钟没人访问就休眠（休眠不计费），
 保活每 10 分钟 ping 一次就把「按需唤醒」变成「24/7 常驻」，730 小时/月 —— 额度月中就没了。
 
-所以现在（2026-12-04 起）：**保活默认武装，但锁在窗口里** —— 每天北京时间
-20:00–22:00 每 15 分钟 ping 一次，≈60 小时/月（占 750 的 8%）；其余时间容器照睡，
-第一个访问者等 30–60 秒冷启动。**要彻底关掉得显式 `KEEPALIVE=0`**（日志会打
-`[keepalive] 已按 KEEPALIVE=0 关闭`）。
+所以现在（2027-01-02 起）：**保活默认武装，窗口 0-24 = 全天** —— 每 10 分钟 ping 一次，
+≈744 小时/月（占 750 的 99.2%）；其余服务必须一直休眠，**额度没有缓冲可留**。
+**要彻底关掉得显式 `KEEPALIVE=off`**（日志会打 `[keepalive] 已按 KEEPALIVE=off 关闭`）。
 
 | 环境变量 | 作用 | 默认 |
 |---|---|---|
@@ -67,8 +68,8 @@
 | `KEEPALIVE_INTERVAL_MS` | ping 间隔，代码里**下限 10 分钟**（15 分钟会踩在 Render 空闲阈值上，容器照样睡） | 600000（10 分钟） |
 
 默认值写在 `keepalive-window.js` 的 `KEEPALIVE_DEFAULTS` 里（server.js 直接引用它，
-不抄第二份字面量），自检 `tools/test-keepalive-window.js` 会断言「间隔 15 分钟、
-窗口确实是 20/21 两小时、每月 ≤ 600 小时」。
+不抄第二份字面量），自检 `tools/test-keepalive-window.js` 会断言「间隔 10 分钟、
+窗口 0-24 是一整天、`9-9` 是空窗口、跨零点的 `22-6` 边界」。
 
 窗口判断是纯函数 `keepalive-window.js`，自检：`node tools/test-keepalive-window.js`。
 
@@ -77,12 +78,14 @@
 
 ### 保活的 24/7 期间与回落
 
-`keepalive-window.js` 里有一个写死的 `FULL_UNTIL_UTC = 2027-01-01 00:00 UTC`
-（北京 2027-01-01 08:00 额度重置那一刻）。在那之前 `keepaliveActive()` 一律返回
-true —— **24/7 全天候，不看窗口**；之后自动回落到 `KEEPALIVE_WINDOW`（20-22），
-免得 1 月整月 24/7 把下个周期的 750 小时烧穿。
+**这一节在 2027-01-02 作废了。** 原来 `keepalive-window.js` 里写死了一个
+`FULL_UNTIL_UTC = 2027-01-01 00:00 UTC`：在那之前 `keepaliveActive()` 一律返回 true
+（24/7 全天候），过了那个日子就自动回落到窗口 `20-22`。可额度是**按自然月重置**的，
+写死的日期迟早又过期 —— 2027-01-01 一到，保活就在当天悄悄回落到「每天两小时」，
+而一天里大多数时候并不在那两小时里，**等于静默关掉了**（线上 `active=false` 就是这么来的）。
 
-> shortcut：`FULL_UNTIL_UTC` 是写死的常量。要延长保活就把它往后挪，并重算下面那笔账。
+所以现在没有截止日了：要全天开着就写 `KEEPALIVE_WINDOW=0-24`（代码默认值），
+要省额度就把它写窄（`8-23` 之类）。额度重置日一变，窗口跟着改就行 —— 不用改代码。
 
 ## 三·补、本周期（2026-12）的账
 
@@ -115,6 +118,7 @@ true —— **24/7 全天候，不看窗口**；之后自动回落到 `KEEPALIVE
 | 2026-12-07 20:15（北京） | 未读（用户未提供） | 用户反馈：浏览器标签页仍显示旧的紫色 V。排查：线上 `<head>` 已是新图标（4 个资源全 200），旧的内联 SVG data-uri 已从前后台清除干净，代码里无 service worker、无 manifest、无其它 icon 定义 —— **服务器端是对的，问题在两处**：① 根路径 `/favicon.ico` 返回 404（文件只在 `frontend/assets/` 下），Safari / 微信 / App WebView 只认这个路径，拿不到就沿用缓存旧图标；② Chrome 的 favicon 缓存按 URL 记账，`/assets/favicon.ico` 这个 URL 已经被缓存过 | 已修：favicon 复制一份到 `frontend/` 根目录，`<link>` 全部改指根路径（`/favicon.ico?v=...`），URL 全新 → 同时绕开旧缓存。线上验证：根路径 4 个图标全 200，浏览器取回后解码渲染确认是 M 气泡标识。**仍可能需要在浏览器侧清一次 favicon 缓存（Chrome 会把 favicon 记进 profile，即使 URL 变了也可能保留旧图，直到关掉标签页重开）** |
 | 2026-12-06 17:50（北京） | 未读（用户未提供） | 保活：部署后 `started_at` 跨 19.7 小时未变、`pings` 累计 119 次全部 HTTP 200 —— 容器整段时间**一次没睡**。favicon：线上 4 个图标资源全部 200，Chrome 首选 `favicon-32x32.png` | 24/7 保活经长时静置验证成立（此前只验证过单次 ping）。同轮换了标签页图标：M 气泡标识，16/32/48 png + 16/32/48 三合一 ico + 180 apple-touch，前后两页 `<head>` 同款声明，引用带 `?v=` 版本号（静态资源 immutable 长缓存，不 bump 浏览器拿不到新图标）。生成脚本固化在 `tools/make-favicons.py` |
 | 2026-12-06 09:40（北京） | 未读（用户未提供） | 部署后线上 `/api/control/deploy` 返回 `keepalive.armed=false`、`env="0"` —— **保活被 Render 上的遗留环境变量 `KEEPALIVE=0` 按死了**（12-01 为省额度手动设的，改默认值时忘了删）。这才是「保活程序启动失败、每次进网页都要等启动」的真凶，不是代码崩了。已把总闸语义改成「只有显式 `off`/`disabled` 才关」，18 项自检全过；重新部署后线上 `armed=true`、`target=https://vvechat.onrender.com/api/health`、第一次 ping `HTTP 200` | **遗留 `KEEPALIVE=0` 不再压死保活**。若以后要彻底关保活：在 Render 里设 `KEEPALIVE=off`（或 `KEEPALIVE_DISABLED=1`）。另两个服务停用后最后一批 schedule run 停在 12-05，确认不再被叫醒 |
+| 2027-01-02 09:2x（北京） | 未读（用户未提供） | 本地实测（新代码）：启动日志打 `[keepalive] 生效窗口: 0-24 = 每天 24 小时(北京时间)` + `额度预算: 每天 24 小时 ≈ 每月 744 小时(额度 750)`；自检 20/20 全过；线上 `/api/control/deploy` 的 `keepalive` 显示 `window=20-22, active=false`（截止日刚过就静默关停了） | **保活按用户要求恢复成每 15 分钟全天**：① 砍掉写死的 `FULL_UNTIL_UTC`（2027-01-01 一过就静默回落成两小时窗口 = 等于关着），默认窗口改成 `0-24`；② GitHub workflow 从 `disabled_manually` 重新启用（active），cron 由 `*/15 12-13` 改成 `*/15 * * * *`（PAT 无 workflow scope，改文件走 git push）；③ 服务端 ping 间隔 10 分钟、目标仍是公网地址。**账**：24/7 ≈ 744 小时/月 vs 额度 750（99.2%，且 750 是整个 workspace 共享，别的服务必须一直休眠） |
 | 2026-12-05 17:39（北京） | 未读（用户未提供） | **用户已在网页把 workflow 改好并重新启用**：cron = `*/15 12-13`（北京 20:00–21:59），状态 `active`（API 核对过）。控制台后台的安全 agent 自检也已是 15 分钟（线上 `intervalMs`=900000）。Minimax 侧的定时任务已按用户要求删除 | 三条载体现在同一节奏：服务端保活 15 分钟 / 控制台安全 agent 15 分钟 / GitHub workflow 15 分钟，窗口统一在北京 20:00–22:00（≈60 小时/月）。下一个窗口 2026-12-05 20:00 开始，**窗口内是否真不睡仍需实测** |
 
 巡检要点：

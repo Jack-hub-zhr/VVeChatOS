@@ -246,10 +246,10 @@
     const mins = Math.round((ka.intervalMs || 0) / 60000);
     const last = ka.lastPingAt ? fmtTime(ka.lastPingAt) : '—';
     const state = ka.lastStatus ? ('HTTP ' + ka.lastStatus) : (ka.lastError ? ('失败:' + ka.lastError) : '—');
-    const until = ka.fullUntil ? fmtTime(ka.fullUntil) : '—';
+    const win = ka.window || '不限';
     return '<div class="kv-row"><span class="k">保活</span><span class="d">每 ' + mins +
       ' 分钟 ping 一次 · 已 ping ' + (ka.pings || 0) + ' 次 · 上次 ' + last + ' → ' + esc(state) +
-      ' · 24/7 到 ' + until + '</span></div>';
+      ' · 窗口 ' + esc(win) + '(北京时间)</span></div>';
   }
 
   function renderDeploy(d) {

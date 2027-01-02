@@ -19,7 +19,7 @@ const { Server: SocketIOServer } = require('socket.io');
 const crypto = require('crypto');
 const { createFirewall } = require('./firewall.js');
 const { realIp, realIpOf, validateChatInput, createChatRateLimiter, escapeHtml, CHAT_MAX_IMAGE } = require('./security-core.js');
-const { inKeepaliveWindow, keepaliveActive, keepaliveEnabled, FULL_UNTIL_UTC, KEEPALIVE_DEFAULTS } = require('./keepalive-window.js');
+const { inKeepaliveWindow, keepaliveActive, keepaliveEnabled, KEEPALIVE_DEFAULTS } = require('./keepalive-window.js');
 const { makeSectionSplitter, THINK_HEAD, ANSWER_HEAD, stripThinkLabel } = require('./reasoning-split.js');
 const authCrypto = require('./auth-crypto.js');
 
@@ -1355,7 +1355,7 @@ app.get('/api/control/deploy', authRequired, requireAdmin, (req, res) => {
       window: keepaliveState.window || '',
       target: keepaliveState.target || '',
       active: keepaliveState.armed ? keepaliveActive(keepaliveState.window, new Date()) : false,
-      fullUntil: FULL_UNTIL_UTC,
+      
       pings: keepaliveState.pings || 0,
       lastPingAt: keepaliveState.lastPingAt || 0,
       lastStatus: keepaliveState.lastStatus || 0,
@@ -5476,10 +5476,10 @@ if (kaEnabled) {
     // 这个窗口每天占几小时 → 每月烧多少实例小时(额度 750)
     let kaHours = 0;
     for (let i = 0; i < 24; i++) if (inKeepaliveWindow(kaWindow, new Date(Date.UTC(2026, 0, 1, i - 8, 0)))) kaHours++;
-    const kaFullDays = Math.max(0, Math.ceil((FULL_UNTIL_UTC - Date.now()) / 86400000));
+    
     console.log('[keepalive] armed every ' + Math.round(kaInterval / 1000) + 's -> ' + kaSelf() + kaPath);
-    console.log('[keepalive] 生效: 24/7 全天候,还剩 ' + kaFullDays + ' 天(到 2027-01-01 00:00 UTC / 北京 08:00 额度重置);之后回落到窗口 ' + (kaWindow || '无') + ' = 每天 ' + kaHours + ' 小时');
-    console.log('[keepalive] 额度预算: 本周期剩余 ' + (kaFullDays * 24) + ' 小时 ≈ 12 月单服务 24/7 全月 744 小时(额度 750) —— 别的服务必须保持休眠');
+    console.log('[keepalive] 生效窗口: ' + (kaWindow || '不限') + ' = 每天 ' + kaHours + ' 小时(北京时间)');
+    console.log('[keepalive] 额度预算: 每天 ' + kaHours + ' 小时 ≈ 每月 ' + (kaHours * 31) + ' 小时(额度 750) —— 别的服务必须保持休眠');
   } catch (e) {
     console.error('[keepalive] disabled (setup failed): ' + e.message);
   }
