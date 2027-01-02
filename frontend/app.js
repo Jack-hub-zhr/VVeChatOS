@@ -8789,6 +8789,9 @@
       hideLangPicker();
       if (pick !== lang) setLang(pick);
       else applyI18n();
+      // 选完语言直接进去 —— 语言页和「你好」那扇门是同一步，
+      // 让人再点一下门只会以为界面没反应。
+      dismissSplash();
     });
   }
   // ============================================================
@@ -8825,17 +8828,52 @@
 
     // If user is already restored (has token), skip the splash.
     if (hasSession) { splash.classList.add('hidden'); splashDismissed = true; return; }
-    const dismiss = () => {
-      if (splashDismissed) return;
-      splashDismissed = true;
-      // 元素马上要被扔掉了，它那个 2.2 秒的定时器也得跟着停。
-      stopCycler(splash.querySelector('#hello-splash-cycler'));
-      splash.classList.add('hello-splash-out');
-      setTimeout(() => splash.remove(), 500);
-    };
-    splash.addEventListener('click', dismiss);
-    splash.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') dismiss(); });
+    bindGate();
     splash.focus();
+  }
+
+  // 开门。门会被换掉（登出后重建），所以每次都现查 DOM。
+  function dismissSplash() {
+    if (splashDismissed) return;
+    splashDismissed = true;
+    const splash = $('#hello-splash');
+    if (!splash) return;
+    // 元素马上要被扔掉了，它那个 2.2 秒的定时器也得跟着停。
+    stopCycler(splash.querySelector('#hello-splash-cycler'));
+    splash.classList.add('hello-splash-out');
+    setTimeout(() => splash.remove(), 500);
+  }
+
+  // 门的点击判定绑在 document 的捕获阶段。
+  //   为什么：门上压着语言页（z 9500）和 WebHub 详情层（z 1600），真人的
+  //   点击先被它们接走，根本到不了门自己身上 —— 绑在门上的 listener 形同
+  //   虚设；而脚本 element.click() 是直接往元素上派发，绕开了命中测试，
+  //   于是「程序点得动、真人点不动」。捕获阶段在所有冒泡之前跑，中间再插
+  //   几层盖板也接得住。pointerdown + click 双保险，键盘也能开门。
+  function gatePointer(e) {
+    if (splashDismissed) return;
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#hello-splash')) { dismissSplash(); return; }
+    if (t.closest('#lang-pick')) {
+      // 点语言按钮走按钮自己的逻辑（选语言 + 直接进去）；
+      // 点空白就当「点击任意处开始使用」，别把人卡在这一页。
+      if (t.closest('.lang-pick-btn')) return;
+      hideLangPicker();
+      dismissSplash();
+    }
+  }
+  function gateKey(e) {
+    if (splashDismissed) return;
+    if (e.key === 'Enter' || e.key === ' ') dismissSplash();
+  }
+  let gateBound = false;
+  function bindGate() {
+    if (gateBound) return;
+    gateBound = true;
+    document.addEventListener('pointerdown', gatePointer, true);
+    document.addEventListener('click', gatePointer, true);
+    document.addEventListener('keydown', gateKey, true);
   }
   function showSplashAgain() {
     // Called on logout — re-create the splash overlay

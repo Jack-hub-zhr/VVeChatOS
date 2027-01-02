@@ -6274,6 +6274,14 @@ body.dark .webhub-made { color: #ff6369; }
 /* ============================================================
    WebHub —— 详情层（进来以后看全文 + 图集）
    ============================================================ */
+/* hidden 属性必须真的生效。
+   .webhub-detail 的 display:flex 是作者规则，压过浏览器默认的
+   [hidden]{display:none} —— 结果这层全屏透明层（z-index 1600）一直躺在
+   页面最上方，把整页的点击都吃掉：首屏那扇「你好」的门因此永远点不开，
+   登录页的按钮也点不动。 */
+.webhub-detail[hidden] { display: none !important; }
+/* 淡出那 0.3 秒里也别再拦点击 —— 否则关掉详情层后紧接着点的按钮会丢 */
+.webhub-detail:not(.open) { pointer-events: none; }
 .webhub-detail {
   position: fixed;
   inset: 0;

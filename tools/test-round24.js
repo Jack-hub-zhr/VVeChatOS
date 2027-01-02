@@ -151,6 +151,29 @@ async function main() {
 
   await send('Page.navigate', { url: BASE + '/' });
   await sleep(3500);
+
+  // 首屏那扇「你好」的门 —— 必须用真实鼠标事件点。
+  //   老脚本用 element.click()：那是直接往元素上派发，绕开了命中测试，
+  //   所以它「点得动」，真人却点不动（点击先被压在门上的盖板接走）。
+  await step('首屏的门：真实鼠标点一下就过（不是 element.click()）', async () => {
+    const before = await ev("(()=>{const s=document.querySelector('#hello-splash'); if(!s) return null; const c=getComputedStyle(s); const r=s.getBoundingClientRect(); return {vis:c.display!=='none'&&c.opacity!=='0', w:Math.round(r.width), h:Math.round(r.height)};})()");
+    assert.ok(before && before.vis, '首屏的门没出现');
+    const vp = await ev("({w:innerWidth,h:innerHeight})");
+    const x = Math.round(vp.w / 2), y = Math.round(vp.h / 2);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0, clickCount: 0 });
+    await sleep(80);
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+    await sleep(60);
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(1000);
+    const after = await ev("(()=>{const s=document.querySelector('#hello-splash'); const a=document.querySelector('#auth-view'); return {splash:s?getComputedStyle(s).display:'removed', auth:a?!a.classList.contains('hidden'):false};})()");
+    assert.ok(after.splash === 'removed' || after.splash === 'none', '门还在：' + after.splash);
+    assert.ok(after.auth, '门过了但登录页没出来');
+    // 门口正中间可能正好压在语言按钮上（English）—— 后面断言用的是中文，翻回来。
+    const l = await ev("document.documentElement.lang");
+    if (l === 'en') await ev("(()=>{const b=document.querySelector('.lang-toggle, .lang-btn'); if(b) b.click(); return 1})()");
+  });
+
   await ev("(()=>{const s=document.querySelector('#hello-splash'); if(s) s.click(); return 1})()"); await sleep(500);
   await ev("(()=>{const p=document.querySelector('#lang-pick [data-lang=zh]'); if(p) p.click(); return 1})()"); await sleep(600);
   await ev("(()=>{const s=(q,v)=>{const e=document.querySelector(q); if(e){e.value=v; e.dispatchEvent(new Event('input',{bubbles:true}));}}; s('#auth-username','" + A + "'); s('#auth-password','" + PASS + "'); const b=document.querySelector('#auth-submit'); if(b) b.click(); return 1})()");

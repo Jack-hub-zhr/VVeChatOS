@@ -6256,9 +6256,12 @@ body.dark .webhub-made { color: #ff6369; }
   display: flex; flex-wrap: wrap; gap: 8px;
   margin-top: 10px;
 }
-.webhub-pick-item, .webhub-preview .webhub-pick {
+/* 预览里的缩略图跟「选一张图」那个按钮不是一回事 —— 内边距得清掉，
+   否则里面的图会被挤小一圈。 */
+.webhub-preview .webhub-pick {
   position: relative;
   width: 84px; height: 84px;
+  padding: 0;
   border-radius: 10px;
   overflow: hidden;
   border: 2px solid transparent;
@@ -6285,6 +6288,14 @@ body.dark .webhub-made { color: #ff6369; }
 /* ============================================================
    WebHub —— 详情层（进来以后看全文 + 图集）
    ============================================================ */
+/* hidden 属性必须真的生效。
+   .webhub-detail 的 display:flex 是作者规则，压过浏览器默认的
+   [hidden]{display:none} —— 结果这层全屏透明层（z-index 1600）一直躺在
+   页面最上方，把整页的点击都吃掉：首屏那扇「你好」的门因此永远点不开，
+   登录页的按钮也点不动。 */
+.webhub-detail[hidden] { display: none !important; }
+/* 淡出那 0.3 秒里也别再拦点击 —— 否则关掉详情层后紧接着点的按钮会丢 */
+.webhub-detail:not(.open) { pointer-events: none; }
 .webhub-detail {
   position: fixed;
   inset: 0;
@@ -7076,7 +7087,7 @@ body .ctx-menu {
   
   <!-- HIG 层：磨砂玻璃的材质分层 + 断点 + 无障碍（在 style/glass 之后加载，最终值看这里） -->
   
-  <link rel="stylesheet" href="neumo.css?v=20270101b" />
+  <link rel="stylesheet" href="neumo.css?v=20270101c" />
   <!-- Favicon：M 气泡标识。
        路径放根目录而不是 /assets/ —— Safari / 微信 / App WebView 会直接
        请求 /favicon.ico，放在 assets/ 下那个请求会 404，浏览器就沿用旧图标。
@@ -13261,7 +13272,7 @@ window.VVECHAT_API = '';
        time even though the theme was enabled. -->
   <script>
   (function () {
-    try { window.__VV_ASSET_V = '20270101b'; } catch (e) { }
+    try { window.__VV_ASSET_V = '20270101c'; } catch (e) { }
     var V = window.__VV_ASSET_V || '';
     var on = false;
     try { on = localStorage.getItem('vve:boot550c') === '1'; } catch (e) { }
@@ -22075,6 +22086,9 @@ window.VVECHAT_API = '';
       hideLangPicker();
       if (pick !== lang) setLang(pick);
       else applyI18n();
+      // 选完语言直接进去 —— 语言页和「你好」那扇门是同一步，
+      // 让人再点一下门只会以为界面没反应。
+      dismissSplash();
     });
   }
   // ============================================================
@@ -22111,17 +22125,52 @@ window.VVECHAT_API = '';
 
     // If user is already restored (has token), skip the splash.
     if (hasSession) { splash.classList.add('hidden'); splashDismissed = true; return; }
-    const dismiss = () => {
-      if (splashDismissed) return;
-      splashDismissed = true;
-      // 元素马上要被扔掉了，它那个 2.2 秒的定时器也得跟着停。
-      stopCycler(splash.querySelector('#hello-splash-cycler'));
-      splash.classList.add('hello-splash-out');
-      setTimeout(() => splash.remove(), 500);
-    };
-    splash.addEventListener('click', dismiss);
-    splash.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') dismiss(); });
+    bindGate();
     splash.focus();
+  }
+
+  // 开门。门会被换掉（登出后重建），所以每次都现查 DOM。
+  function dismissSplash() {
+    if (splashDismissed) return;
+    splashDismissed = true;
+    const splash = $('#hello-splash');
+    if (!splash) return;
+    // 元素马上要被扔掉了，它那个 2.2 秒的定时器也得跟着停。
+    stopCycler(splash.querySelector('#hello-splash-cycler'));
+    splash.classList.add('hello-splash-out');
+    setTimeout(() => splash.remove(), 500);
+  }
+
+  // 门的点击判定绑在 document 的捕获阶段。
+  //   为什么：门上压着语言页（z 9500）和 WebHub 详情层（z 1600），真人的
+  //   点击先被它们接走，根本到不了门自己身上 —— 绑在门上的 listener 形同
+  //   虚设；而脚本 element.click() 是直接往元素上派发，绕开了命中测试，
+  //   于是「程序点得动、真人点不动」。捕获阶段在所有冒泡之前跑，中间再插
+  //   几层盖板也接得住。pointerdown + click 双保险，键盘也能开门。
+  function gatePointer(e) {
+    if (splashDismissed) return;
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#hello-splash')) { dismissSplash(); return; }
+    if (t.closest('#lang-pick')) {
+      // 点语言按钮走按钮自己的逻辑（选语言 + 直接进去）；
+      // 点空白就当「点击任意处开始使用」，别把人卡在这一页。
+      if (t.closest('.lang-pick-btn')) return;
+      hideLangPicker();
+      dismissSplash();
+    }
+  }
+  function gateKey(e) {
+    if (splashDismissed) return;
+    if (e.key === 'Enter' || e.key === ' ') dismissSplash();
+  }
+  let gateBound = false;
+  function bindGate() {
+    if (gateBound) return;
+    gateBound = true;
+    document.addEventListener('pointerdown', gatePointer, true);
+    document.addEventListener('click', gatePointer, true);
+    document.addEventListener('keydown', gateKey, true);
   }
   function showSplashAgain() {
     // Called on logout — re-create the splash overlay
