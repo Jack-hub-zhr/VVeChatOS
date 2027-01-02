@@ -1,0 +1,24 @@
+name: vvechat-window-keepalive
+
+on:
+  schedule:    # 全天每 15 分钟唤醒一次 —— 服务端保活窗口是 0-24（北京时间一整天），
+    # 两边必须一致；否则窗口外的时段容器照睡。
+    # （GitHub 的 schedule 不准点，可能延后几分钟）
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: wake and verify
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -m 60 \
+              https://vvechat.onrender.com/api/health || echo 000)
+            echo "attempt $i -> $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "未能在窗口内唤醒，请手动检查"
+          exit 0
